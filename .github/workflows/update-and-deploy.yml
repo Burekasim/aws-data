@@ -142,6 +142,11 @@ jobs:
       - name: Extract (${{ matrix.region }})
         run: |
           set -euo pipefail
+          # Drop the checked-out committed data/ so the RDS extractor (which merges
+          # onto any existing regions.json) can't pull all 30+ stale regions into
+          # this one region's index slice — otherwise every slice's .regions[0] is
+          # alphabetically-first af-south-1 and the merged picker shows it N times.
+          rm -rf ec2/data rds/data && mkdir -p ec2/data rds/data
           if [ -s "tmp/ec2/ec2_${REGION}.json" ]; then
             python3 extract_ec2.py --regions "$REGION" --tmp tmp/ec2 --out ec2/data
             mv "ec2/data/regions.json" "ec2/data/regions_${REGION}.json"

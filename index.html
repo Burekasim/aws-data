@@ -168,9 +168,17 @@ function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
  return c&&c[k]!=null?{v:c[k],eng:eng&&eng.label,dep:c.d,depLabel:(rds.deployment_labels||{})[c.d]}:{err:"no "+o.label+" rate for that engine/deployment"};}
 async function answer(q0){
   const body=document.getElementById("answerBody"); document.getElementById("answer").classList.add("show");
-  const q=q0.toLowerCase(); const region=parseRegion(q)||"us-east-1"; const type=parseType(q);
-  if(!type){ body.innerHTML='<span class="err">Couldn\'t spot an instance type. Try "m5.xlarge", "db.r6g.large", or "cache.r7g.large".</span>'; return; }
-  const service=svcOfType(type);
+  const q=q0.toLowerCase(); const region=parseRegion(q)||"us-east-1"; const type0=parseType(q);
+  if(!type0){ body.innerHTML='<span class="err">Couldn\'t spot an instance type. Try "m5.xlarge", "db.r6g.large", or "cache.r7g.large".</span>'; return; }
+  // service from the type prefix, else from keywords ("rds c5.large", "elasticache r7g.large")
+  let service=svcOfType(type0);
+  if(service==="ec2"){
+    if(/\belasti\s?cache\b|\bredis\b|\bvalkey\b|\bmemcache/.test(q)) service="cache";
+    else if(/\brds\b|\baurora\b|\bpostgres|\bmysql\b|\bmariadb\b|\boracle\b|\bms\s?sql\b|\bsql\s?server\b|\bdb2\b/.test(q)) service="rds";
+  }
+  // normalize the type to the service's naming for lookup (c5.large -> db.c5.large / cache.c5.large)
+  const bare=type0.replace(/^(db|cache)\./,"");
+  const type = service==="cache" ? "cache."+bare : service==="rds" ? "db."+bare : bare;
   const [ec2,rds]= await Promise.all([ service==="ec2"?getData("ec2",region):null, service!=="ec2"?getData("rds",region):null ]);
   const opts=parseOptions(q); const ids=opts.length?opts:["od"];
   const results=ids.map(id=>({label:OPT[id].label, ...resolve(service,type,id,q,ec2,rds)}));

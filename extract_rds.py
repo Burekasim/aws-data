@@ -842,6 +842,34 @@ def build_types(type_attrs, ec2_types, coremark, year_by_type, year_by_family):
         if net_est:
             rec["ne"] = 1
         out[itype] = {k: v for k, v in rec.items() if v is not None}
+
+    # CoreMark derivation: many RDS-only storage/network variants (r5b, r6id,
+    # r6in, r6idn, m8id, cache.m6gd, …) and brand-new generations share a CPU
+    # with a benchmarked sibling but have no published CoreMark of their own.
+    # All-core CoreMark scales ~linearly with vCPU, so estimate a missing score
+    # from its base family's median score-per-vCPU, and flag it (cme=1).
+    from statistics import median
+    percpu_samples = {}
+    for rec in out.values():
+        if rec.get("cm") and rec.get("v"):
+            percpu_samples.setdefault(rec.get("fam"), []).append(rec["cm"] / rec["v"])
+    percpu = {fam: median(xs) for fam, xs in percpu_samples.items() if fam}
+
+    def base_family(fam):
+        # strip trailing storage/network letters (d/n/b) until a benchmarked
+        # family remains: r6idn->r6i, r5b->r5, m8id->m8i, m6gd->m6g.
+        f = fam or ""
+        while f and f[-1] in "dnb" and f not in percpu:
+            f = f[:-1]
+        return f
+
+    for rec in out.values():
+        if rec.get("cm") is None and rec.get("v"):
+            bf = base_family(rec.get("fam"))
+            if bf in percpu:
+                rec["cm"] = round(percpu[bf] * rec["v"], 3)
+                rec["cme"] = 1   # estimated (derived from base family × vCPU)
+
     return out
 
 
