@@ -54,6 +54,24 @@ jobs:
           regions="$(aws ec2 describe-regions --query 'sort(Regions[].RegionName)' --output json | jq -c .)"
           echo "regions=$regions" >> "$GITHUB_OUTPUT"
 
+      # CoreMark scores and launch years are region-independent (keyed by hardware
+      # type), so fetch them ONCE here and share with every build-region job via an
+      # artifact — instead of each of the ~36 region jobs re-downloading the file.
+      - name: Fetch shared CoreMark + launch years (once)
+        env:
+          COREMARK_URL: https://raw.githubusercontent.com/vantage-sh/ec2instances.info/main/scraper/aws/ec2/extras/manually_fetched_data.json
+        run: |
+          set -uo pipefail
+          mkdir -p static
+          curl -fsSL --max-time 60 https://instancetyp.es/timeline.json -o static/timeline.json || echo "::warning::timeline fetch failed"
+          curl -fsSL --max-time 120 "$COREMARK_URL" -o static/coremark.csv || echo "::warning::coremark fetch failed"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: static-inputs
+          path: static/
+          if-no-files-found: warn
+          retention-days: 2
+
   build-region:
     needs: discover
     if: ${{ github.event_name != 'push' }}
@@ -77,22 +95,23 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_API_REGION }}
 
+      # Shared, region-independent CoreMark + launch years (fetched once in discover).
+      - name: Get shared CoreMark + launch years
+        uses: actions/download-artifact@v8
+        continue-on-error: true   # blank scores/years is acceptable; don't fail the region
+        with: { name: static-inputs, path: static }
+
       - name: Fetch raw pricing (${{ matrix.region }})
-        env:
-          TIMELINE_URL: https://instancetyp.es/timeline.json
-          # Both services use the same maintained CoreMark source (scores are
-          # per hardware type). The parsers detect JSON vs CSV by content.
-          EC2_COREMARK_URL: https://raw.githubusercontent.com/vantage-sh/ec2instances.info/main/scraper/aws/ec2/extras/manually_fetched_data.json
-          RDS_COREMARK_URL: https://raw.githubusercontent.com/vantage-sh/ec2instances.info/main/scraper/aws/ec2/extras/manually_fetched_data.json
         run: |
           set -uo pipefail
           mkdir -p tmp/ec2 tmp/rds ec2/data rds/data
           eff="$(date -u +%Y-%m-%dT00:00:00Z)"
-          curl -fsSL --max-time 60 "$TIMELINE_URL" -o tmp/timeline.json || echo "timeline failed"
-          curl -fsSL --max-time 120 "$EC2_COREMARK_URL" -o tmp/ec2/coremark.csv || echo "ec2 coremark failed"
-          curl -fsSL --max-time 120 "$RDS_COREMARK_URL" -o tmp/rds/coremark.csv || echo "rds coremark failed"
-          cp -f tmp/timeline.json tmp/ec2/timeline.json 2>/dev/null || true
-          cp -f tmp/timeline.json tmp/rds/timeline.json 2>/dev/null || true
+          # CoreMark + launch years come from the shared static-inputs artifact —
+          # same file for every region, so it is downloaded once, not per region.
+          for d in ec2 rds; do
+            cp -f static/timeline.json "tmp/$d/timeline.json" 2>/dev/null || true
+            cp -f static/coremark.csv  "tmp/$d/coremark.csv"  2>/dev/null || true
+          done
 
           aws ec2 describe-instance-type-offerings --location-type availability-zone-id --region "$REGION" \
             --query 'InstanceTypeOfferings[].{AZID:Location,Type:InstanceType}' --no-cli-pager --output json \
