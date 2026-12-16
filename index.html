@@ -46,7 +46,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f
 </head>
 <body>
 <div class="bar">
-  <span class="brand">AWS&nbsp;Data<span class="dot">.</span></span>
+  <span class="brand">AWS&nbsp;Data<span class="dot">.</span> <span style="font-weight:500;font-size:12.5px;color:var(--muted)">by Avi</span></span>
   <div class="tabs" role="tablist">
     <button class="tab active" data-svc="ec2" role="tab">EC2</button>
     <button class="tab" data-svc="rds" role="tab">RDS &amp; Aurora</button>
@@ -94,10 +94,14 @@ const REGION_NAMES = {
  "me-south-1":["Bahrain"],"me-central-1":["UAE","dubai"],"mx-central-1":["Mexico"],"sa-east-1":["Sao Paulo","brazil"]
 };
 const rlabel=c=>{const n=REGION_NAMES[c];return n?c+" · "+n[0]:c;};
-const OPT={od:{ec2:"od",rds:"od",label:"On-Demand"},
- ri1N:{ec2:"ri_1y_NU",rds:"ri1N",label:"RI 1yr No-Upfront"},ri1P:{ec2:"ri_1y_PU",rds:"ri1P",label:"RI 1yr Partial"},ri1A:{ec2:"ri_1y_AU",rds:"ri1A",label:"RI 1yr All-Upfront"},
- ri3N:{ec2:"ri_3y_NU",rds:"ri3N",label:"RI 3yr No-Upfront"},ri3P:{ec2:"ri_3y_PU",rds:"ri3P",label:"RI 3yr Partial"},ri3A:{ec2:"ri_3y_AU",rds:"ri3A",label:"RI 3yr All-Upfront"},
- sp1A:{ec2:"sp_1y_AU",rds:null,label:"Savings Plan 1yr"},sp3A:{ec2:"sp_3y_AU",rds:null,label:"Savings Plan 3yr"}};
+const UP={N:"No-Upfront",P:"Partial",A:"All-Upfront"};
+const OPT={od:{ec2:"od",rds:"od",label:"On-Demand"}};
+for(const t of ["1","3"]) for(const k of ["N","P","A"]){
+  OPT["ri"+t+k]  ={ec2:`ri_${t}y_${k}U`,  rds:`ri${t}${k}`, label:`RI ${t}yr ${UP[k]}`};
+  OPT["ric"+t+k] ={ec2:`ric_${t}y_${k}U`, rds:null,         label:`Convertible RI ${t}yr ${UP[k]}`};
+  OPT["sp"+t+k]  ={ec2:`sp_${t}y_${k}U`,  rds:null,         label:`Compute SP ${t}yr ${UP[k]}`};
+  OPT["spi"+t+k] ={ec2:`spi_${t}y_${k}U`, rds:null,         label:`EC2 Instance SP ${t}yr ${UP[k]}`};
+}
 const cache={};
 async function getData(svc,region){ // svc: 'ec2' or 'rds' (rds file carries cache rows too)
   const base = svc==="ec2" ? "ec2/data/" : "rds/data/";
@@ -108,12 +112,22 @@ async function getData(svc,region){ // svc: 'ec2' or 'rds' (rds file carries cac
 function parseRegion(q){for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns])if(q.includes(n.toLowerCase()))return c;const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);return m?m[0]:null;}
 function parseType(q){const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);return m?m[0]:null;}
 function svcOfType(t){return t.startsWith("cache.")?"cache":t.startsWith("db.")?"rds":"ec2";}
-function parseOptions(q){const f=[],push=i=>{if(!f.includes(i))f.push(i)};
- if(/\bon[\s-]?demand\b|\bondemand\b/.test(q))push("od");
- const sp=/\bsavings?\s*plan/.test(q),t3=/\b3[\s-]?(?:yr|year)/.test(q),t1=/\b1[\s-]?(?:yr|year)/.test(q);
- const allUp=/\b(all|full)\s*up[\s-]?front\b/.test(q),part=/\bpartial/.test(q),no=/\bno\s*up[\s-]?front\b/.test(q);
- const kind=allUp?"A":part?"P":no?"N":(/(reserved|\bri\b|up[\s-]?front)/.test(q)?"A":null);
- if(sp)push(t3?"sp3A":"sp1A"); if(kind)push("ri"+(t3?"3":t1?"1":"3")+kind); return f;}
+function parseOptions(q){
+ const found=[],seen=new Set();
+ const add=(pos,id)=>{ if(pos>=0 && OPT[id] && !seen.has(id)){ seen.add(id); found.push({pos,id}); } };
+ const term = /\b3\s*(?:yr|years?|y)\b/.test(q)?"3" : /\b1\s*(?:yr|years?|y)\b/.test(q)?"1" : null;
+ const kind = /\b(all|full)\s*up[\s-]?front\b|\bau\b/.test(q)?"A"
+            : /\bpartial(?:\s*up[\s-]?front)?\b|\bpu\b/.test(q)?"P"
+            : /\bno\s*up[\s-]?front\b|\bnu\b/.test(q)?"N" : null;
+ let m;
+ if((m=q.match(/\bon[\s-]?demand\b|\bondemand\b|\bo\.?d\b/))) add(m.index,"od");
+ if((m=q.match(/\b(?:ec2\s*)?instance\s*savings?\s*plans?\b|\bspi\b/))) add(m.index,"spi"+(term||"1")+(kind||"A"));
+ else if((m=q.match(/\b(?:compute\s*)?savings?\s*plans?\b|\bsp\b/))) add(m.index,"sp"+(term||"1")+(kind||"A"));
+ if((m=q.match(/\bconvertible(?:\s*ri)?\b|\bric\b/))) add(m.index,"ric"+(term||"3")+(kind||"A"));
+ else if((m=q.match(/\breserved(?:\s*instances?)?\b|\bri\b/))) add(m.index,"ri"+(term||"3")+(kind||"A"));
+ else if(kind && (m=q.match(/up[\s-]?front/))) add(m.index,"ri"+(term||"3")+kind); // bare "3yr all upfront" => standard RI
+ return found.sort((a,b)=>a.pos-b.pos).map(x=>x.id);
+}
 function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
  if(service==="ec2"){if(!ec2)return{err:"no EC2 data"};const r=ec2.instances.find(i=>i.type===type);if(!r)return{err:type+" not offered here"};return o.ec2&&r[o.ec2]!=null?{v:r[o.ec2]}:{err:"no "+o.label+" rate"};}
  if(!rds)return{err:"no data"};const k=o.rds;if(!k)return{err:o.label+" is EC2-only"};

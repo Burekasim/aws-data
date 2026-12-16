@@ -178,7 +178,15 @@ resource "aws_iam_role" "deploy" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
-        StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:*" }
+        # This account uses GitHub's immutable OIDC subject format, which appends
+        # numeric IDs to the owner and repo (e.g. repo:owner@123/repo@456:...).
+        # Accept both the classic and the id-suffixed forms.
+        StringLike = {
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.github_repo}:*",
+            "repo:${split("/", var.github_repo)[0]}@*/${split("/", var.github_repo)[1]}@*:*",
+          ]
+        }
       }
     }]
   })
@@ -192,7 +200,16 @@ resource "aws_iam_role_policy" "deploy" {
     Statement = [
       { Effect = "Allow", Action = ["s3:ListBucket"], Resource = aws_s3_bucket.site.arn },
       { Effect = "Allow", Action = ["s3:PutObject", "s3:DeleteObject", "s3:GetObject"], Resource = "${aws_s3_bucket.site.arn}/*" },
-      { Effect = "Allow", Action = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"], Resource = aws_cloudfront_distribution.cdn.arn }
+      { Effect = "Allow", Action = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"], Resource = aws_cloudfront_distribution.cdn.arn },
+      # read-only data the pricing pull needs (no resource-level scoping available)
+      { Effect = "Allow", Action = [
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeInstanceTypeOfferings",
+        "pricing:GetProducts",
+        "pricing:ListPriceLists",
+        "pricing:GetPriceListFileUrl"
+      ], Resource = "*" }
     ]
   })
 }
