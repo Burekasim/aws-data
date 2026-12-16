@@ -15,7 +15,7 @@ name: update-and-deploy
 
 on:
   schedule:
-    - cron: "0 4 * * 1"
+    - cron: "0 4 * * *"   # daily at 04:00 UTC
   workflow_dispatch:
     inputs:
       force_refresh:
@@ -61,7 +61,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 12
       matrix:
         region: ${{ fromJSON(needs.discover.outputs.regions) }}
     env:
