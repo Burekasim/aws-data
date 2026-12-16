@@ -181,10 +181,13 @@ resource "aws_iam_role" "deploy" {
         # This account uses GitHub's immutable OIDC subject format, which appends
         # numeric IDs to the owner and repo (e.g. repo:owner@123/repo@456:...).
         # Accept both the classic and the id-suffixed forms.
+        # Only the main branch of this repo may assume the role — not feature
+        # branches, tags, or pull requests. Covers both the classic and the
+        # account's immutable (id-suffixed) OIDC subject formats.
         StringLike = {
           "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.github_repo}:*",
-            "repo:${split("/", var.github_repo)[0]}@*/${split("/", var.github_repo)[1]}@*:*",
+            "repo:${var.github_repo}:ref:refs/heads/main",
+            "repo:${split("/", var.github_repo)[0]}@*/${split("/", var.github_repo)[1]}@*:ref:refs/heads/main",
           ]
         }
       }
