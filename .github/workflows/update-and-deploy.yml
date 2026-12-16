@@ -44,7 +44,7 @@ jobs:
     outputs:
       regions: ${{ steps.list.outputs.regions }}
     steps:
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_API_REGION }}
@@ -69,10 +69,10 @@ jobs:
       AWS_MAX_ATTEMPTS: "4"
       REGION: ${{ matrix.region }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_API_REGION }}
@@ -176,7 +176,7 @@ jobs:
             mv "rds/data/regions.json" "rds/data/regions_${REGION}.json"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: region-${{ matrix.region }}
           path: |
@@ -193,15 +193,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_API_REGION }}
 
       - name: Download region artifacts
         if: ${{ github.event_name != 'push' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with: { path: artifacts, pattern: region-*, merge-multiple: true }
 
       - name: Assemble refreshed data

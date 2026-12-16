@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Keep GitHub Actions current (e.g. Node-runtime deprecations) by opening
+  # weekly PRs when a newer version of an action used in a workflow is released.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      # One combined PR for routine action bumps instead of one per action.
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
