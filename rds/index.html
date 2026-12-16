@@ -212,6 +212,13 @@
   .table-scroll table.dataTable tbody td:first-child { background: #fff; z-index: 2; }
   .table-scroll table.dataTable thead th:first-child { background: #ececec; z-index: 5; }
   .table-scroll table.dataTable thead tr.grouprow th:first-child { background: #e0e0e0; z-index: 6; }
+  /* The "no matches" message is a single colspan cell; it must span the full
+     table, not get pinned into the frozen first column. */
+  .table-scroll table.dataTable tbody td.dt-empty {
+    position: static; left: auto; width: auto;
+    border-right: none; white-space: normal;
+    padding: 24px 16px; text-align: center !important;
+  }
   table.dataTable tbody tr:hover { background: #fafcff !important; }
   table.dataTable thead th, table.dataTable tbody td { text-align: center !important; }
   .num { font-variant-numeric: tabular-nums; }
