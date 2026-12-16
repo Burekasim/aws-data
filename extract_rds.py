@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Transform cached AWS RDS pricing responses into compact per-region JSON
-files for the rdsinfo web page.
+files for the RDS / ElastiCache pricing page.
 
 Inputs (in --tmp dir, written by build-data.sh):
   rds_<region>.json    output of `aws pricing get-products` for AmazonRDS
@@ -315,7 +315,24 @@ def load_coremark(tmp_dir):
     if not os.path.exists(path):
         return {}
     out = {}
+    # Accept both the maintained vantage JSON source
+    # ({"<type>": {"coremark": {"iterations_second": N}}}) and the older CSV
+    # export; detect by content, not filename.
     with open(path, newline="") as f:
+        head = f.read(1)
+        f.seek(0)
+        if head == "{":
+            try:
+                data = json.load(f)
+            except ValueError:
+                return {}
+            for itype, rec in data.items():
+                if not isinstance(rec, dict):
+                    continue
+                score = (rec.get("coremark") or {}).get("iterations_second")
+                if isinstance(score, (int, float)) and score > 0:
+                    out[itype.strip()] = round(float(score), 3)
+            return out
         for row in csv.DictReader(f):
             t = (row.get("API Name") or "").strip()
             raw = (row.get("CoreMark Score") or "").replace(",", "").strip()

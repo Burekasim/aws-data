@@ -10,18 +10,18 @@
 <link rel="apple-touch-icon" href="assets/cloud-intelligence.png">
 <!-- Open Graph (WhatsApp, Facebook, LinkedIn, Slack, …) -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="EC2Data by DoiT.com">
-<meta property="og:title" content="EC2Data by DoiT.com">
+<meta property="og:site_name" content="AWS Data by Avi — EC2 pricing">
+<meta property="og:title" content="AWS Data by Avi — EC2 pricing">
 <meta property="og:description" content="Explore Amazon EC2 pricing and hardware across every region and purchasing option — On-Demand, Savings Plans and Reserved Instances — with launch years, generation comparisons and CoreMark benchmarks.">
 <meta property="og:url" content="https://d3c2pmgdjt57er.cloudfront.net/">
 <meta property="og:image" content="https://d3c2pmgdjt57er.cloudfront.net/assets/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="EC2Data by DoiT.com">
+<meta property="og:image:alt" content="AWS Data by Avi — EC2 pricing">
 <!-- Twitter / X card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="EC2Data by DoiT.com">
+<meta name="twitter:title" content="AWS Data by Avi — EC2 pricing">
 <meta name="twitter:description" content="Explore Amazon EC2 pricing and hardware across every region and purchasing option, with generation comparisons and CoreMark benchmarks.">
 <meta name="twitter:image" content="https://d3c2pmgdjt57er.cloudfront.net/assets/og-image.png">
 <!-- warm up the CDN connections early (render-blocking libs load from these) -->
@@ -61,7 +61,7 @@
   header { margin-bottom: 16px; }
   h1 { margin: 0 0 4px 0; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
   h1 .by { font-weight: 400; opacity: .7; }
-  h1 .doit-icon { height: 0.9em; width: auto; }
+  h1 .brand-icon { height: 0.9em; width: auto; }
   .sub { color: var(--muted); font-size: 13px; }
   .notice {
     margin-top: 6px;
@@ -2220,7 +2220,7 @@
   // Honors the Partial Upfront / All Upfront toggles: when a toggle is off, the
   // matching options (fields ending in _PU / _AU) are dropped from the graph.
   // ---- click a chart point/bar -> copy a shareable summary to clipboard ----
-  const SITE_URL = "https://ec2data.doit.com/";
+  const SITE_URL = "https://aws-data.avi.co.il/";
   let copyToastTimer = null;
 
   function showCopyToast(msg) {

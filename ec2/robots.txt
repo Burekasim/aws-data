@@ -1,4 +1,4 @@
-# EC2Data by DoiT.com — https://d3c2pmgdjt57er.cloudfront.net
+# AWS Data by Avi — https://aws-data.avi.co.il
 #
 # Legitimate crawlers are welcome: search engines and AI / LLM / MCP agents
 # may access the entire site (the per-region JSON under /data/ is the useful

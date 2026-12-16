@@ -9,23 +9,19 @@
 <link rel="icon" type="image/png" href="assets/cloud-intelligence.png">
 <link rel="apple-touch-icon" href="assets/cloud-intelligence.png">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="RDSInfo by DoiT.com">
-<meta property="og:title" content="RDSInfo by DoiT.com">
+<meta property="og:site_name" content="AWS Data by Avi — RDS & ElastiCache pricing">
+<meta property="og:title" content="AWS Data by Avi — RDS & ElastiCache pricing">
 <meta property="og:description" content="Every RDS, Aurora and ElastiCache engine, family, deployment and purchase option in one table — including Aurora Standard vs I/O-Optimized and Database Savings Plans.">
-<!-- og:url and an absolute og:image/twitter:image need this site's real domain —
-     deploy/bootstrap.sh still provisions a bare CloudFront hostname (no custom
-     domain, unlike ec2data.doit.com for the sibling savio project) and robots.txt/
-     the robots meta tag above are still deliberately set to block crawlers, so
-     there's no live URL to put here yet. Fill in both once that's decided;
+<!-- Served at https://aws-data.avi.co.il/rds/ inside the AWS Data site.
      the dimensions below are already correct either way (verified against the
      actual og-image.png, 1200x630). -->
 <meta property="og:image" content="assets/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="RDSInfo by DoiT.com">
+<meta property="og:image:alt" content="AWS Data by Avi — RDS & ElastiCache pricing">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="RDSInfo by DoiT.com">
+<meta name="twitter:title" content="AWS Data by Avi — RDS & ElastiCache pricing">
 <meta name="twitter:description" content="Every RDS, Aurora and ElastiCache engine, family, deployment and purchase option in one table.">
 <meta name="twitter:image" content="assets/og-image.png">
 <link rel="preconnect" href="https://cdn.datatables.net" crossorigin>
@@ -68,7 +64,7 @@
   header { margin-bottom: 12px; }
   h1 { margin: 0 0 4px 0; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
   h1 .by { font-weight: 400; opacity: .7; }
-  h1 .doit-icon { height: 0.9em; width: auto; }
+  h1 .brand-icon { height: 0.9em; width: auto; }
   .sub { color: var(--muted); font-size: 13px; }
   .about {
     margin-top: 10px;
@@ -1318,7 +1314,7 @@
   }
 
   // ---------- click a chart point/bar -> copy a shareable summary ----------
-  // Ported from the sibling ec2data (savio) project — same clipboard/toast
+  // Clipboard/toast helper — same
   // shape, but the link is built from location.origin rather than a
   // hardcoded domain, since this site has no custom domain yet (deploy/
   // bootstrap.sh still points at a raw CloudFront hostname).

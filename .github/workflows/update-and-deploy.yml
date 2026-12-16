@@ -80,8 +80,10 @@ jobs:
       - name: Fetch raw pricing (${{ matrix.region }})
         env:
           TIMELINE_URL: https://instancetyp.es/timeline.json
+          # Both services use the same maintained CoreMark source (scores are
+          # per hardware type). The parsers detect JSON vs CSV by content.
           EC2_COREMARK_URL: https://raw.githubusercontent.com/vantage-sh/ec2instances.info/main/scraper/aws/ec2/extras/manually_fetched_data.json
-          RDS_COREMARK_URL: https://raw.githubusercontent.com/BenLangmead/aws-indexes/refs/heads/master/instances_20260123.csv
+          RDS_COREMARK_URL: https://raw.githubusercontent.com/vantage-sh/ec2instances.info/main/scraper/aws/ec2/extras/manually_fetched_data.json
         run: |
           set -uo pipefail
           mkdir -p tmp/ec2 tmp/rds ec2/data rds/data
@@ -199,14 +201,20 @@ jobs:
             python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" || { echo "::error::invalid $f"; exit 1; }
           done
 
-      - name: Deploy to S3
+      - name: Deploy refreshed data to S3 (refresh runs only — never clobber live data with the committed snapshot)
+        if: ${{ github.event_name != 'push' }}
         env:
           B: ${{ secrets.S3_BUCKET }}
         run: |
           set -euo pipefail
-          # embedded apps: html short-cache, json day-cache, assets long-cache
           aws s3 sync ec2/data "s3://$B/ec2/data" --delete --content-type application/json --cache-control "public,max-age=86400"
           aws s3 sync rds/data "s3://$B/rds/data" --delete --content-type application/json --cache-control "public,max-age=86400"
+
+      - name: Deploy site (html + assets, every run)
+        env:
+          B: ${{ secrets.S3_BUCKET }}
+        run: |
+          set -euo pipefail
           aws s3 cp ec2/index.html "s3://$B/ec2/index.html" --content-type "text/html; charset=utf-8" --cache-control "public,max-age=300"
           aws s3 cp rds/index.html "s3://$B/rds/index.html" --content-type "text/html; charset=utf-8" --cache-control "public,max-age=300"
           [ -d ec2/assets ] && aws s3 sync ec2/assets "s3://$B/ec2/assets" --cache-control "public,max-age=31536000,immutable" || true

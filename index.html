@@ -112,21 +112,42 @@ async function getData(svc,region){ // svc: 'ec2' or 'rds' (rds file carries cac
 function parseRegion(q){for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns])if(q.includes(n.toLowerCase()))return c;const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);return m?m[0]:null;}
 function parseType(q){const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);return m?m[0]:null;}
 function svcOfType(t){return t.startsWith("cache.")?"cache":t.startsWith("db.")?"rds":"ec2";}
+// Parse ONE clause into {product, term, kind}. product: od|sp|spi|ri|ric|null.
+function clauseSpec(seg){
+ const term = /\b3\s*(?:yr|years?|y)\b/.test(seg)?"3" : /\b1\s*(?:yr|years?|y)\b/.test(seg)?"1" : null;
+ const kind = /\b(all|full)\s*up[\s-]?front\b|\bau\b/.test(seg)?"A"
+            : /\bpartial(?:\s*up[\s-]?front)?\b|\bpu\b/.test(seg)?"P"
+            : /\bno\s*up[\s-]?front\b|\bnu\b/.test(seg)?"N" : null;
+ const up = /up[\s-]?front/.test(seg);
+ let product = null;
+ if(/\bon[\s-]?demand\b|\bondemand\b|\bo\.?d\b/.test(seg)) product="od";
+ else if(/\b(?:ec2\s*)?instance\s*savings?\s*plans?\b|\bspi\b/.test(seg)) product="spi";
+ else if(/\b(?:compute\s*)?savings?\s*plans?\b|\bsp\b/.test(seg)) product="sp";
+ else if(/\bconvertible(?:\s*ri)?\b|\bric\b/.test(seg)) product="ric";
+ else if(/\breserved(?:\s*instances?)?\b|\bri\b/.test(seg)) product="ri";
+ return { product, term, kind, signal: !!(product||term||kind||up), up };
+}
+// Split on comparison words and parse each clause, carrying the commitment
+// product across clauses so "sp 3yr vs 1yr" or "1yr vs sp 3yr" both resolve.
 function parseOptions(q){
- const found=[],seen=new Set();
- const add=(pos,id)=>{ if(pos>=0 && OPT[id] && !seen.has(id)){ seen.add(id); found.push({pos,id}); } };
- const term = /\b3\s*(?:yr|years?|y)\b/.test(q)?"3" : /\b1\s*(?:yr|years?|y)\b/.test(q)?"1" : null;
- const kind = /\b(all|full)\s*up[\s-]?front\b|\bau\b/.test(q)?"A"
-            : /\bpartial(?:\s*up[\s-]?front)?\b|\bpu\b/.test(q)?"P"
-            : /\bno\s*up[\s-]?front\b|\bnu\b/.test(q)?"N" : null;
- let m;
- if((m=q.match(/\bon[\s-]?demand\b|\bondemand\b|\bo\.?d\b/))) add(m.index,"od");
- if((m=q.match(/\b(?:ec2\s*)?instance\s*savings?\s*plans?\b|\bspi\b/))) add(m.index,"spi"+(term||"1")+(kind||"A"));
- else if((m=q.match(/\b(?:compute\s*)?savings?\s*plans?\b|\bsp\b/))) add(m.index,"sp"+(term||"1")+(kind||"A"));
- if((m=q.match(/\bconvertible(?:\s*ri)?\b|\bric\b/))) add(m.index,"ric"+(term||"3")+(kind||"A"));
- else if((m=q.match(/\breserved(?:\s*instances?)?\b|\bri\b/))) add(m.index,"ri"+(term||"3")+(kind||"A"));
- else if(kind && (m=q.match(/up[\s-]?front/))) add(m.index,"ri"+(term||"3")+kind); // bare "3yr all upfront" => standard RI
- return found.sort((a,b)=>a.pos-b.pos).map(x=>x.id);
+ const specs = q.split(/\s+(?:vs\.?|versus|v\.|compared to|against)\s+/).map(clauseSpec);
+ for(const s of specs){ if(!s.product && s.kind && s.up) s.product="ri"; }   // bare "3yr all upfront" => RI
+ let last=null;
+ for(const s of specs){ if(s.product && s.product!=="od") last=s.product; else if(!s.product && s.signal && last) s.product=last; }
+ let next=null;
+ for(let i=specs.length-1;i>=0;i--){ const s=specs[i]; if(s.product && s.product!=="od") next=s.product; else if(!s.product && s.signal && next) s.product=next; }
+ // carry an explicitly stated term into clauses that omit it ("ri 1yr all vs partial vs no upfront")
+ let lt=null; for(const s of specs){ if(s.term) lt=s.term; else if(s.signal && lt) s.term=lt; }
+ let nt=null; for(let i=specs.length-1;i>=0;i--){ const s=specs[i]; if(s.term) nt=s.term; else if(s.signal && nt) s.term=nt; }
+ const ids=[];
+ for(const s of specs){
+   if(!s.product) continue;
+   if(s.product==="od"){ if(!ids.includes("od")) ids.push("od"); continue; }
+   const defTerm = (s.product==="ri"||s.product==="ric") ? "3" : "1";
+   const id = s.product + (s.term||defTerm) + (s.kind||"A");
+   if(OPT[id] && !ids.includes(id)) ids.push(id);
+ }
+ return ids;
 }
 function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
  if(service==="ec2"){if(!ec2)return{err:"no EC2 data"};const r=ec2.instances.find(i=>i.type===type);if(!r)return{err:type+" not offered here"};return o.ec2&&r[o.ec2]!=null?{v:r[o.ec2]}:{err:"no "+o.label+" rate"};}
@@ -154,9 +175,10 @@ function render(body,{region,type,service,results}){
   let html=`<div><b>${type}</b> · ${svcName} · ${rlabel(region)}`;
   if(results[0].eng) html+=` · ${results[0].eng}${results[0].depLabel?` · ${results[0].depLabel}`:""}`;
   html+="</div>";
-  if(results.length>=2&&results[0].v!=null&&results[1].v!=null){
-    const a=results[0],b=results[1],diff=Math.abs(a.v-b.v),pct=Math.round(diff/Math.max(a.v,b.v)*100);
-    const cheap=a.v<b.v?a:b,dear=a.v<b.v?b:a;
+  const valid=results.filter(r=>r.v!=null);
+  if(valid.length>=2){
+    const cheap=valid.reduce((a,b)=>b.v<a.v?b:a), dear=valid.reduce((a,b)=>b.v>a.v?b:a);
+    const diff=dear.v-cheap.v,pct=Math.round(diff/dear.v*100);
     html+="<table><tr><th>Option</th><th>$/hr</th><th>$/mo</th><th>$/yr</th></tr>"+
       results.map(r=>`<tr><th>${r.label}</th><td>${r.v==null?'—':'$'+r.v.toFixed(4)}</td><td>${r.v==null?'—':'$'+Math.round(r.v*730).toLocaleString()}</td><td>${r.v==null?'—':'$'+Math.round(r.v*8760).toLocaleString()}</td></tr>`).join("")+"</table>";
     html+=`<p><span class="big">${cheap.label}</span> saves <span class="good">$${diff.toFixed(4)}/hr (${pct}%)</span> vs ${dear.label} — ~<span class="good">$${Math.round(diff*730).toLocaleString()}/mo</span>, <span class="good">$${Math.round(diff*8760).toLocaleString()}/yr</span> per instance.</p>`;

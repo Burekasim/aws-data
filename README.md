@@ -6,7 +6,7 @@ plus a natural-language **price question box** — all in one static page.
 
 **Live:** https://aws-data.avi.co.il
 
-Merges the data model of two sibling tools (EC2Data / RDSInfo) into a single three-panel view.
+A single page with a service tab bar over per-region pricing data.
 
 ## How it works
 
@@ -24,8 +24,8 @@ Merges the data model of two sibling tools (EC2Data / RDSInfo) into a single thr
 | Path | What |
 |------|------|
 | `index.html` | Shell: service tab bar (EC2 / RDS / ElastiCache) + Ask box; embeds the apps below. |
-| `ec2/` | Embedded **EC2Data** app (`ec2/index.html` + `ec2/data/<region>.json`). EC2 pricing. |
-| `rds/` | Embedded **RDSInfo** app (`rds/index.html` + `rds/data/<region>.json`). RDS + Aurora + ElastiCache. |
+| `ec2/` | EC2 pricing app (`ec2/index.html` + `ec2/data/<region>.json`). |
+| `rds/` | RDS + Aurora + ElastiCache pricing app (`rds/index.html` + `rds/data/<region>.json`). |
 | `extract_ec2.py`, `extract_rds.py` | Pure-stdlib transformers: raw AWS pricing JSON -> compact per-region files. |
 | `terraform/` | S3 + CloudFront + ACM + Route53 + the GitHub OIDC deploy role. |
 | `.github/workflows/update-and-deploy.yml` | Weekly pricing refresh + deploy. |
@@ -56,4 +56,4 @@ values are repo **secrets**:
 
 ## Credits
 
-Data model derived from the EC2Data / RDSInfo tools. Not affiliated with AWS.
+Not affiliated with AWS.
