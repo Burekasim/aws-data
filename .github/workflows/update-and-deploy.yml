@@ -79,12 +79,12 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 8
       matrix:
         region: ${{ fromJSON(needs.discover.outputs.regions) }}
     env:
       AWS_RETRY_MODE: adaptive
-      AWS_MAX_ATTEMPTS: "4"
+      AWS_MAX_ATTEMPTS: "10"
       REGION: ${{ matrix.region }}
     steps:
       - uses: actions/checkout@v7
@@ -113,23 +113,30 @@ jobs:
             cp -f static/coremark.csv  "tmp/$d/coremark.csv"  2>/dev/null || true
           done
 
+          # Retry wrapper: the AWS Price List API is a single low-TPS global
+          # endpoint, so with 4 OSes + RDS + ElastiCache per region across many
+          # parallel region jobs it throttles. Retry with backoff + jitter, and
+          # only accept a non-empty result. Returns non-zero after all attempts
+          # so the caller can warn (a failed region is carried forward at deploy).
+          retry_to () {
+            local out="$1"; shift
+            local a back
+            for a in 0 1 2 3 4 5 6; do
+              if "$@" > "$out" 2>/dev/null && [ -s "$out" ]; then return 0; fi
+              rm -f "$out"
+              # Exponential backoff with full jitter, capped at 60s:
+              # ~1,2,4,8,16,32s (+ up to 5s jitter) between the 7 attempts.
+              back=$(( 1 << a )); [ "$back" -gt 60 ] && back=60
+              sleep $(( back + RANDOM % 5 ))
+            done
+            return 1
+          }
+
+          # --- EC2 control-plane calls (higher TPS): run in the background ---
           aws ec2 describe-instance-type-offerings --location-type availability-zone-id --region "$REGION" \
             --query 'InstanceTypeOfferings[].{AZID:Location,Type:InstanceType}' --no-cli-pager --output json \
             --cli-connect-timeout 10 --cli-read-timeout 30 > "tmp/ec2/offer_${REGION}.json" 2>/dev/null \
             || rm -f "tmp/ec2/offer_${REGION}.json" &
-          # EC2 On-Demand/Reserved per guest OS (Linux, Windows, RHEL, Ubuntu Pro).
-          # The licenseModel filter in extract_ec2.py isolates the License-Included
-          # variant, so all four share one code path. Prices are license-included.
-          for os_pair in "linux:Linux" "windows:Windows" "rhel:RHEL" "ubuntu:Ubuntu Pro"; do
-            oslug="${os_pair%%:*}"; osname="${os_pair#*:}"
-            aws pricing get-products --service-code AmazonEC2 \
-              --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
-                "Type=TERM_MATCH,Field=operatingSystem,Value=${osname}" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
-                "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
-              --region "$AWS_API_REGION" --output json --cli-connect-timeout 10 --cli-read-timeout 120 \
-              > "tmp/ec2/ec2_${oslug}_${REGION}.json" 2>/dev/null || rm -f "tmp/ec2/ec2_${oslug}_${REGION}.json" &
-          done
-          # Current Spot prices per product-description (min across AZs computed later).
           spotnow="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for sd_pair in "linux_unix:Linux/UNIX" "windows:Windows" "red_hat_enterprise_linux:Red Hat Enterprise Linux"; do
             sslug="${sd_pair%%:*}"; sdesc="${sd_pair#*:}"
@@ -143,19 +150,32 @@ jobs:
           aws ec2 describe-instance-types --region "$AWS_API_REGION" --no-cli-pager --output json \
             --cli-connect-timeout 10 --cli-read-timeout 60 > tmp/rds/types_global.json 2>/dev/null \
             || rm -f tmp/rds/types_global.json &
-          aws pricing get-products --service-code AmazonElastiCache \
-            --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
-            --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 120 \
-            > "tmp/rds/ec_${REGION}.json" 2>/dev/null || rm -f "tmp/rds/ec_${REGION}.json" &
-          (
-            for a in 1 2 3; do
-              aws pricing get-products --service-code AmazonRDS \
-                --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
-                --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 180 \
-                > "tmp/rds/rds_${REGION}.json" 2>/dev/null && break
-              rm -f "tmp/rds/rds_${REGION}.json"; [ "$a" -lt 3 ] && sleep $((a*5))
-            done
-          ) &
+
+          # --- Pricing API calls: run SEQUENTIALLY (one in flight per region job)
+          # with retries, so the shared endpoint isn't burst by 6 concurrent calls.
+          # EC2 On-Demand/Reserved per guest OS; license-included variant is kept
+          # by the licenseModel filter in extract_ec2.py.
+          for os_pair in "linux:Linux" "windows:Windows" "rhel:RHEL" "ubuntu:Ubuntu Pro"; do
+            oslug="${os_pair%%:*}"; osname="${os_pair#*:}"
+            retry_to "tmp/ec2/ec2_${oslug}_${REGION}.json" \
+              aws pricing get-products --service-code AmazonEC2 \
+                --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
+                  "Type=TERM_MATCH,Field=operatingSystem,Value=${osname}" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
+                  "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
+                --region "$AWS_API_REGION" --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 120 \
+              || echo "::warning::EC2 ${osname} pricing failed for ${REGION} after retries"
+          done
+          retry_to "tmp/rds/ec_${REGION}.json" \
+            aws pricing get-products --service-code AmazonElastiCache \
+              --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
+              --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 120 \
+            || echo "::warning::ElastiCache pricing failed for ${REGION} after retries"
+          retry_to "tmp/rds/rds_${REGION}.json" \
+            aws pricing get-products --service-code AmazonRDS \
+              --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
+              --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 180 \
+            || echo "::warning::RDS pricing failed for ${REGION} after retries"
+
           wait
 
           fetch_sp () {
@@ -211,6 +231,9 @@ jobs:
     if: ${{ always() && (github.event_name == 'push' || needs.discover.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      regressed_count: ${{ steps.assemble.outputs.regressed_count }}
+      regressed_list: ${{ steps.assemble.outputs.regressed_list }}
     steps:
       - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v6
@@ -223,25 +246,59 @@ jobs:
         uses: actions/download-artifact@v8
         with: { path: artifacts, pattern: region-*, merge-multiple: true }
 
-      - name: Assemble refreshed data
+      - name: Assemble refreshed data (carry forward any failed region)
+        id: assemble
         if: ${{ github.event_name != 'push' }}
+        env:
+          B: ${{ secrets.S3_BUCKET }}
         run: |
           set -euo pipefail
           n=$(find artifacts -path '*/ec2/data/*/*.json' ! -name 'regions_*' | wc -l)
-          [ "$n" -gt 0 ] || { echo "::error::no region data produced"; exit 1; }
-          rm -rf ec2/data rds/data && mkdir -p rds/data
-          # EC2 pricing is split per guest OS: ec2/data/<os>/<region>.json + regions.json
+          [ "$n" -gt 0 ] || { echo "::error::no region data produced this run"; exit 1; }
+          rm -rf ec2/data rds/data prev && mkdir -p rds/data prev
+          # 1) Fresh data produced this run.
           for oslug in linux windows rhel ubuntu; do
             mkdir -p "ec2/data/${oslug}"
             find artifacts -path "*/ec2/data/${oslug}/*.json" ! -name 'regions_*' -exec cp {} "ec2/data/${oslug}/" \;
-            idx=$(find artifacts -path "*/ec2/data/${oslug}/regions_*.json")
-            [ -n "$idx" ] && jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
-              $idx > "ec2/data/${oslug}/regions.json"
           done
           find artifacts -path '*/rds/data/*.json' ! -name 'regions_*' -exec cp {} rds/data/ \;
-          jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
-            $(find artifacts -path '*/rds/data/regions_*.json') > rds/data/regions.json
-          echo "assembled $(find ec2/data -name '*.json' | wc -l) ec2 (4 OS), $(ls rds/data | wc -l) rds files"
+          # 2) Previous live data from S3 (to fall back on for any region that
+          #    failed to refresh this run — never serve a gap, never delete good data).
+          aws s3 sync "s3://$B/ec2/data" prev/ec2 --quiet || true
+          aws s3 sync "s3://$B/rds/data" prev/rds --quiet || true
+          # 3) Carry forward: copy the last-good file for any region present before
+          #    but missing now. Record each as a regression for the alert.
+          regressed=""
+          carry () {  # <prev-dir> <dest-dir> <label-prefix>
+            local pf base
+            for pf in "$1"/*.json; do
+              [ -e "$pf" ] || continue
+              base="$(basename "$pf")"; [ "$base" = regions.json ] && continue
+              if [ ! -e "$2/$base" ]; then cp "$pf" "$2/$base"; regressed="$regressed $3/${base%.json}"; fi
+            done
+          }
+          for oslug in linux windows rhel ubuntu; do carry "prev/ec2/$oslug" "ec2/data/$oslug" "ec2/$oslug"; done
+          carry prev/rds rds/data rds
+          # 4) Build each index by scanning the FINAL files (fresh + carried-forward),
+          #    so a carried region still appears in the picker with its own timestamp.
+          for oslug in linux windows rhel ubuntu; do python3 build_index.py "ec2/data/$oslug"; done
+          python3 build_index.py rds/data
+          # 5) Emit the regression report for the alert job + the run summary.
+          regressed="$(printf '%s\n' $regressed | sort -u | xargs || true)"
+          count=$(printf '%s' "$regressed" | wc -w | tr -d ' ')
+          echo "regressed_count=$count" >> "$GITHUB_OUTPUT"
+          echo "regressed_list=$regressed" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Data refresh summary"
+            echo "- EC2 slices: $(find ec2/data -name '*.json' ! -name regions.json | wc -l) (4 OSes)"
+            echo "- RDS/ElastiCache slices: $(find rds/data -name '*.json' ! -name regions.json | wc -l)"
+            if [ "$count" -gt 0 ]; then
+              echo "- ⚠️ **$count slice(s) failed to refresh and were served from the previous run:**"
+              for r in $regressed; do echo "  - \`$r\`"; done
+            else
+              echo "- ✅ All regions refreshed successfully."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate JSON
         run: |
@@ -274,3 +331,24 @@ jobs:
         env:
           DIST: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
         run: aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query 'Invalidation.Status' --output text
+
+  # Alert on any region/OS slice that failed to refresh (and was served from the
+  # previous run). Failing this job marks the workflow run red, which triggers
+  # GitHub's built-in "workflow failed" email to the repo owner — no secrets
+  # needed. Swap the body for an SMTP/Slack step for richer notifications.
+  alert-on-stale:
+    needs: deploy
+    if: ${{ always() && github.event_name != 'push' && needs.deploy.outputs.regressed_count != '' && needs.deploy.outputs.regressed_count != '0' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report carried-forward regions and fail (notify)
+        run: |
+          echo "::error title=aws-data refresh incomplete::${{ needs.deploy.outputs.regressed_count }} slice(s) failed to refresh and are being served from the previous run: ${{ needs.deploy.outputs.regressed_list }}"
+          {
+            echo "## ⚠️ aws-data: ${{ needs.deploy.outputs.regressed_count }} slice(s) served stale"
+            echo "These region/OS slices failed to refresh this run and fell back to the previous successful run's pricing:"
+            for r in ${{ needs.deploy.outputs.regressed_list }}; do echo "- \`$r\`"; done
+            echo ""
+            echo "The site is live and consistent; re-run the workflow to retry the failed slices."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
