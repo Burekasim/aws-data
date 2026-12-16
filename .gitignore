@@ -1,0 +1,13 @@
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+terraform/tfplan
+# Python
+__pycache__/
+*.pyc
+# tmp / local
+tmp/
+.env
+*.log

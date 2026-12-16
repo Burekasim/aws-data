@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS Data — EC2 · RDS · ElastiCache pricing</title>
+<meta name="description" content="Side-by-side Amazon EC2, RDS and ElastiCache pricing across every region and purchasing option, plus a natural-language price question box.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>💰</text></svg>">
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#ffffff; --ink:#1a2330; --muted:#5b6880; --line:#e2e8f0;
+  --accent:#ff9900; --accent-ink:#8a5200; --head:#f0f3f7; --row:#fafbfc; --rowhi:#fff7e9;
+  --good:#117a3f; --badge:#eef2f7; --shadow:0 1px 3px rgba(20,30,50,.08),0 8px 24px rgba(20,30,50,.06);
+}
+:root:not([data-theme="light"]) @media (prefers-color-scheme: dark){}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0f141b; --panel:#161d27; --ink:#e7edf5; --muted:#93a1b5; --line:#263141;
+  --accent:#ff9900; --accent-ink:#ffcb73; --head:#1b2430; --row:#131a23; --rowhi:#2a2416;
+  --good:#4ade80; --badge:#1d2735; --shadow:0 1px 3px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+}}
+:root[data-theme="dark"]{
+  --bg:#0f141b; --panel:#161d27; --ink:#e7edf5; --muted:#93a1b5; --line:#263141;
+  --accent:#ff9900; --accent-ink:#ffcb73; --head:#1b2430; --row:#131a23; --rowhi:#2a2416;
+  --good:#4ade80; --badge:#1d2735; --shadow:0 1px 3px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+header{padding:18px 16px 8px;max-width:1500px;margin:0 auto}
+.titlerow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:22px;margin:0;letter-spacing:-.3px}
+h1 .dot{color:var(--accent)}
+.tag{color:var(--muted);font-size:13px}
+.theme{margin-left:auto;background:var(--badge);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+/* Ask box */
+.ask{margin:14px 0 4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px}
+.ask h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.askform{display:flex;gap:8px;flex-wrap:wrap}
+.askform input{flex:1;min-width:240px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:15px}
+.askform button{padding:11px 20px;border:0;border-radius:10px;background:var(--accent);color:#231a00;font-weight:700;cursor:pointer;font-size:15px}
+.askform button:active{transform:translateY(1px)}
+.answer{margin-top:12px;font-size:15px;line-height:1.5;display:none}
+.answer.show{display:block}
+.answer .big{font-size:22px;font-weight:800;color:var(--accent-ink)}
+.answer .good{color:var(--good);font-weight:700}
+.answer table{border-collapse:collapse;margin-top:8px;font-size:13px}
+.answer td,.answer th{border:1px solid var(--line);padding:5px 10px;text-align:right}
+.answer th{background:var(--head);text-align:left}
+.answer .err{color:#c0392b}
+.examples{margin-top:8px;color:var(--muted);font-size:12.5px}
+.examples a{color:var(--accent-ink);cursor:pointer;text-decoration:underline dotted;margin-right:4px}
+/* controls */
+.controls{max-width:1500px;margin:12px auto 0;padding:0 16px;display:flex;gap:16px;align-items:end;flex-wrap:wrap}
+.ctl{display:flex;flex-direction:column;gap:4px}
+.ctl label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.ctl select{padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-size:14px;min-width:200px}
+.updated{margin-left:auto;color:var(--muted);font-size:12px}
+/* panels */
+.grid{max-width:1500px;margin:14px auto 40px;padding:0 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:1050px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:200px}
+.phead{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.phead .svc{font-weight:800;font-size:15px}
+.phead .svc .ico{margin-right:6px}
+.phead .count{color:var(--muted);font-size:12px;margin-left:auto}
+.pfilters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px 0}
+.pfilters select,.pfilters input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:12.5px}
+.pfilters input{flex:1;min-width:90px}
+.tablewrap{overflow:auto;max-height:70vh;margin-top:8px}
+table.data{border-collapse:collapse;width:100%;font-size:12.5px}
+table.data th{position:sticky;top:0;background:var(--head);text-align:right;padding:7px 10px;cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--line);user-select:none}
+table.data th:first-child{text-align:left}
+table.data th .arr{color:var(--accent);font-size:10px}
+table.data td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+table.data td:first-child{text-align:left;font-weight:600}
+table.data tr:nth-child(even) td{background:var(--row)}
+table.data tr:hover td{background:var(--rowhi)}
+.price{font-variant-numeric:tabular-nums}
+.na{color:var(--muted)}
+.loading{padding:24px;text-align:center;color:var(--muted)}
+footer{max-width:1500px;margin:0 auto 40px;padding:0 16px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="titlerow">
+    <h1>AWS&nbsp;Data<span class="dot">.</span></h1>
+    <span class="tag">EC2 · RDS · ElastiCache pricing, side by side — every region &amp; purchasing option</span>
+    <button class="theme" id="theme">◐ Theme</button>
+  </div>
+
+  <div class="ask">
+    <h2>Ask a pricing question</h2>
+    <form class="askform" id="askform" autocomplete="off">
+      <input id="askq" placeholder="e.g. price difference for m5.xlarge on-demand vs 3yr full upfront in Ireland">
+      <button type="submit">Ask</button>
+    </form>
+    <div class="answer" id="answer"></div>
+    <div class="examples">Try:
+      <a data-q="price difference for m5.xlarge on-demand vs 3yr full upfront in ireland">m5.xlarge OD vs 3yr All-Upfront (Ireland)</a>
+      <a data-q="how much is db.r6g.large postgres multi-az on demand in frankfurt">db.r6g.large Postgres Multi-AZ (Frankfurt)</a>
+      <a data-q="cache.r7g.large redis 1yr all upfront in tokyo">cache.r7g.large Redis 1yr (Tokyo)</a>
+    </div>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="ctl">
+    <label for="region">Region</label>
+    <select id="region"></select>
+  </div>
+  <div class="ctl">
+    <label for="option">Price column (purchasing option)</label>
+    <select id="option"></select>
+  </div>
+  <div class="updated" id="updated"></div>
+</div>
+
+<div class="grid">
+  <!-- EC2 -->
+  <section class="panel" id="panel-ec2">
+    <div class="phead"><span class="svc"><span class="ico">🖥️</span>EC2</span><span class="count" id="count-ec2"></span></div>
+    <div class="pfilters"><input id="filter-ec2" placeholder="filter type… (e.g. m5, graviton, xlarge)"></div>
+    <div class="tablewrap"><table class="data" id="table-ec2"></table></div>
+    <div class="loading" id="load-ec2">Loading…</div>
+  </section>
+  <!-- RDS -->
+  <section class="panel" id="panel-rds">
+    <div class="phead"><span class="svc"><span class="ico">🛢️</span>RDS</span><span class="count" id="count-rds"></span></div>
+    <div class="pfilters">
+      <select id="engine-rds"></select>
+      <select id="deploy-rds"></select>
+      <input id="filter-rds" placeholder="filter type…">
+    </div>
+    <div class="tablewrap"><table class="data" id="table-rds"></table></div>
+    <div class="loading" id="load-rds">Loading…</div>
+  </section>
+  <!-- ElastiCache -->
+  <section class="panel" id="panel-cache">
+    <div class="phead"><span class="svc"><span class="ico">⚡</span>ElastiCache</span><span class="count" id="count-cache"></span></div>
+    <div class="pfilters">
+      <select id="engine-cache"></select>
+      <select id="deploy-cache"></select>
+      <input id="filter-cache" placeholder="filter type…">
+    </div>
+    <div class="tablewrap"><table class="data" id="table-cache"></table></div>
+    <div class="loading" id="load-cache">Loading…</div>
+  </section>
+</div>
+
+<footer>
+  Pricing is fetched offline from the AWS Price List API and baked into static JSON; refreshed weekly. Effective hourly rates shown; reserved/savings rates are amortised (upfront ÷ term + hourly). Not affiliated with AWS. · <span id="gen"></span>
+</footer>
+
+<script>
+"use strict";
+// ---------- region name map (for the Ask parser + nice labels) ----------
+const REGION_NAMES = {
+ "us-east-1":["N. Virginia","virginia","nova","us east"],
+ "us-east-2":["Ohio"],
+ "us-west-1":["N. California","california","norcal"],
+ "us-west-2":["Oregon"],
+ "af-south-1":["Cape Town","cape town","south africa"],
+ "ap-east-1":["Hong Kong","hong kong"],
+ "ap-south-1":["Mumbai","india"],
+ "ap-south-2":["Hyderabad"],
+ "ap-southeast-1":["Singapore"],
+ "ap-southeast-2":["Sydney","australia"],
+ "ap-southeast-3":["Jakarta","indonesia"],
+ "ap-southeast-4":["Melbourne"],
+ "ap-southeast-5":["Malaysia","kuala lumpur"],
+ "ap-southeast-7":["Thailand","bangkok"],
+ "ap-northeast-1":["Tokyo","japan"],
+ "ap-northeast-2":["Seoul","korea"],
+ "ap-northeast-3":["Osaka"],
+ "ca-central-1":["Canada","montreal","central canada"],
+ "ca-west-1":["Calgary"],
+ "eu-central-1":["Frankfurt","germany"],
+ "eu-central-2":["Zurich","switzerland"],
+ "eu-west-1":["Ireland","dublin"],
+ "eu-west-2":["London","uk","england"],
+ "eu-west-3":["Paris","france"],
+ "eu-south-1":["Milan","italy"],
+ "eu-south-2":["Spain","madrid"],
+ "eu-north-1":["Stockholm","sweden"],
+ "il-central-1":["Tel Aviv","israel"],
+ "me-south-1":["Bahrain"],
+ "me-central-1":["UAE","dubai","abu dhabi"],
+ "mx-central-1":["Mexico"],
+ "sa-east-1":["Sao Paulo","são paulo","brazil"]
+};
+function regionLabel(code){ const n=REGION_NAMES[code]; return n? code+" · "+n[0] : code; }
+
+// ---------- purchasing options: canonical id -> label + per-schema key ----------
+// EC2 keys: od, ri_1y_NU ... sp_3y_AU   |  RDS/cache keys: od, ri1N ... ri3A (no SP)
+const OPTIONS = [
+ {id:"od",   label:"On-Demand",            ec2:"od",       rds:"od"},
+ {id:"ri1N", label:"RI 1yr · No Upfront",  ec2:"ri_1y_NU", rds:"ri1N"},
+ {id:"ri1P", label:"RI 1yr · Partial",     ec2:"ri_1y_PU", rds:"ri1P"},
+ {id:"ri1A", label:"RI 1yr · All Upfront", ec2:"ri_1y_AU", rds:"ri1A"},
+ {id:"ri3N", label:"RI 3yr · No Upfront",  ec2:"ri_3y_NU", rds:"ri3N"},
+ {id:"ri3P", label:"RI 3yr · Partial",     ec2:"ri_3y_PU", rds:"ri3P"},
+ {id:"ri3A", label:"RI 3yr · All Upfront", ec2:"ri_3y_AU", rds:"ri3A"},
+ {id:"sp1A", label:"Savings Plan 1yr (EC2)", ec2:"sp_1y_AU", rds:null},
+ {id:"sp3A", label:"Savings Plan 3yr (EC2)", ec2:"sp_3y_AU", rds:null},
+];
+const OPT_BY_ID = Object.fromEntries(OPTIONS.map(o=>[o.id,o]));
+
+// ---------- state ----------
+const state = { region:null, option:"od", ec2:null, rds:null,
+  rdsEngine:null, rdsDeploy:null, cacheEngine:null, cacheDeploy:null,
+  sort:{ec2:{k:"od",dir:1}, rds:{k:"od",dir:1}, cache:{k:"od",dir:1}} };
+
+const $=s=>document.querySelector(s);
+const fmtUSD=v=>v==null?'<span class="na">—</span>':'$'+(v<1?v.toFixed(4):v.toFixed(3));
+const fmtMo=v=>v==null?'<span class="na">—</span>':'$'+Math.round(v*730).toLocaleString();
+
+async function loadRegionIndex(){
+  const [ec2idx, rdsidx] = await Promise.all([
+    fetch("data/ec2/regions.json").then(r=>r.json()).catch(()=>({regions:[]})),
+    fetch("data/rds/regions.json").then(r=>r.json()).catch(()=>({regions:[]}))
+  ]);
+  const codes = new Set();
+  (ec2idx.regions||[]).forEach(r=>codes.add(r.code));
+  (rdsidx.regions||[]).forEach(r=>codes.add(r.code));
+  const list=[...codes].sort();
+  const sel=$("#region");
+  sel.innerHTML = list.map(c=>`<option value="${c}">${regionLabel(c)}</option>`).join("");
+  // default: eu-west-1 if present else us-east-1 else first
+  state.region = list.includes("eu-west-1")?"eu-west-1":(list.includes("us-east-1")?"us-east-1":list[0]);
+  sel.value = state.region;
+  if(ec2idx.generated) $("#gen").textContent = "data generated "+String(ec2idx.generated).slice(0,10);
+}
+
+async function loadRegionData(){
+  for(const id of ["ec2","rds","cache"]){ $("#load-"+id).style.display="block"; $("#load-"+id).textContent="Loading…"; }
+  const [ec2, rds] = await Promise.all([
+    fetch(`data/ec2/${state.region}.json`).then(r=>r.ok?r.json():null).catch(()=>null),
+    fetch(`data/rds/${state.region}.json`).then(r=>r.ok?r.json():null).catch(()=>null)
+  ]);
+  state.ec2 = ec2; state.rds = rds;
+  buildEngineSelectors();
+  renderAll();
+}
+
+// ---- EC2 ----
+function renderEC2(){
+  const t=$("#table-ec2"), load=$("#load-ec2");
+  if(!state.ec2){ t.innerHTML=""; load.style.display="block"; load.textContent="No EC2 data for this region"; return; }
+  load.style.display="none";
+  const key=OPT_BY_ID[state.option].ec2;
+  const f=$("#filter-ec2").value.trim().toLowerCase();
+  let rows=state.ec2.instances.filter(i=>!f||i.type.toLowerCase().includes(f)||(f==="graviton"&&/g\d/.test(i.type)));
+  const s=state.sort.ec2;
+  rows.sort((a,b)=>cmp(a,b,s.k)*s.dir);
+  $("#count-ec2").textContent=rows.length+" types";
+  t.innerHTML = thead(["type","vcpu","mem","$/hr","$/mo"],["Type","vCPU","Mem","$/hr","$/mo"],"ec2",key)
+    + "<tbody>"+rows.map(i=>{
+      const p=i[key];
+      return `<tr><td>${i.type}</td><td>${i.vcpu}</td><td>${i.memory}</td><td class="price">${fmtUSD(p)}</td><td class="price">${fmtMo(p)}</td></tr>`;
+    }).join("")+"</tbody>";
+}
+
+// ---- RDS / cache shared ----
+function rdsRows(svc){ // svc: 'rds' (svc missing) or 'cache'
+  if(!state.rds) return [];
+  return state.rds.rows.filter(r=> svc==="cache" ? r.svc==="cache" : r.svc!=="cache");
+}
+function specOf(type){ return (state.rds&&state.rds.types&&state.rds.types[type])||null; }
+
+function buildEngineSelectors(){
+  // RDS engines from products (svc rds), cache engines from products (svc cache)
+  const prods=(state.rds&&state.rds.products)||[];
+  const rdsEng=prods.filter(p=>p.svc==="rds");
+  const cacheEng=prods.filter(p=>p.svc==="cache");
+  fillEngine("#engine-rds", rdsEng, "rdsEngine", "mysql");
+  fillEngine("#engine-cache", cacheEng, "cacheEngine", "redis");
+  buildDeploy("rds"); buildDeploy("cache");
+}
+function fillEngine(sel, prods, stKey, def){
+  const el=$(sel);
+  el.innerHTML=prods.map(p=>`<option value="${p.k}">${p.label}</option>`).join("");
+  if(!state[stKey]||!prods.some(p=>p.k===state[stKey])) state[stKey]= prods.some(p=>p.k===def)?def:(prods[0]&&prods[0].k);
+  el.value=state[stKey];
+}
+function buildDeploy(svc){
+  const eng = svc==="cache"?state.cacheEngine:state.rdsEngine;
+  const rows=rdsRows(svc).filter(r=>r.e===eng);
+  const labels=(state.rds&&state.rds.deployment_labels)||{};
+  const depset=[...new Set(rows.map(r=>r.d))];
+  const el=$(svc==="cache"?"#deploy-cache":"#deploy-rds");
+  const stKey=svc==="cache"?"cacheDeploy":"rdsDeploy";
+  el.innerHTML=depset.map(d=>`<option value="${d}">${labels[d]||d}</option>`).join("");
+  if(!state[stKey]||!depset.includes(state[stKey])) state[stKey]= depset.includes("single")?"single":depset[0];
+  el.value=state[stKey];
+}
+function renderRDSlike(svc){
+  const idc = svc==="cache"?"cache":"rds";
+  const t=$("#table-"+idc), load=$("#load-"+idc);
+  if(!state.rds){ t.innerHTML=""; load.style.display="block"; load.textContent="No data for this region"; return; }
+  load.style.display="none";
+  const key=OPT_BY_ID[state.option].rds;
+  const eng = svc==="cache"?state.cacheEngine:state.rdsEngine;
+  const dep = svc==="cache"?state.cacheDeploy:state.rdsDeploy;
+  const f=$("#filter-"+idc).value.trim().toLowerCase();
+  let rows=rdsRows(svc).filter(r=>r.e===eng && r.d===dep && (!f||r.t.toLowerCase().includes(f)));
+  const s=state.sort[idc];
+  rows.sort((a,b)=>cmpRow(a,b,s.k)*s.dir);
+  $("#count-"+idc).textContent=rows.length+" types";
+  t.innerHTML = thead(["t","vcpu","mem","$/hr","$/mo"],["Type","vCPU","Mem","$/hr","$/mo"],idc, key)
+    + "<tbody>"+rows.map(r=>{
+      const sp=specOf(r.t); const p = key? r[key] : null;
+      return `<tr><td>${r.t}</td><td>${sp?sp.v:'—'}</td><td>${sp?sp.m:'—'}</td><td class="price">${fmtUSD(p)}</td><td class="price">${fmtMo(p)}</td></tr>`;
+    }).join("")+"</tbody>";
+}
+function cmp(a,b,k){ if(k==="type")return a.type<b.type?-1:a.type>b.type?1:0; if(k==="vcpu")return a.vcpu-b.vcpu; if(k==="mem")return a.memory-b.memory; const ka=OPT_BY_ID[state.option].ec2; const av=a[k==="$/hr"||k==="$/mo"?ka:k], bv=b[k==="$/hr"||k==="$/mo"?ka:k]; return (av==null?1e9:av)-(bv==null?1e9:bv); }
+function cmpRow(a,b,k){ const kk=OPT_BY_ID[state.option].rds; const sa=specOf(a.t),sb=specOf(b.t);
+  if(k==="t")return a.t<b.t?-1:a.t>b.t?1:0; if(k==="vcpu")return (sa?sa.v:0)-(sb?sb.v:0); if(k==="mem")return (sa?sa.m:0)-(sb?sb.m:0);
+  const av=kk?a[kk]:null, bv=kk?b[kk]:null; return (av==null?1e9:av)-(bv==null?1e9:bv); }
+function thead(keys,labels,panel,priceKey){
+  const s=state.sort[panel];
+  return "<thead><tr>"+labels.map((lab,i)=>{
+    const k=keys[i]; const arr = s.k===k? (s.dir>0?' <span class="arr">▲</span>':' <span class="arr">▼</span>'):"";
+    return `<th data-panel="${panel}" data-k="${k}">${lab}${arr}</th>`;
+  }).join("")+"</tr></thead>";
+}
+function renderAll(){ renderEC2(); renderRDSlike("rds"); renderRDSlike("cache"); $("#updated").textContent="Region: "+regionLabel(state.region); }
+
+// ---------- sorting clicks ----------
+document.addEventListener("click",e=>{
+  const th=e.target.closest("th[data-panel]"); if(!th)return;
+  const p=th.dataset.panel, k=th.dataset.k, s=state.sort[p];
+  if(s.k===k) s.dir*=-1; else {s.k=k; s.dir=(k==="type"||k==="t")?1:1;}
+  if(p==="ec2")renderEC2(); else renderRDSlike(p==="cache"?"cache":"rds");
+});
+
+// ---------- the Ask parser ----------
+function parseRegion(q){
+  for(const [code,names] of Object.entries(REGION_NAMES)){
+    for(const n of [code,...names]) if(q.includes(n.toLowerCase())) return code;
+  }
+  const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/); return m?m[0]:null;
+}
+function parseType(q){
+  // cache.* , db.* , or bare ec2 type like m5.xlarge / c7gn.2xlarge / t3.nano
+  const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);
+  return m?m[0]:null;
+}
+function serviceOfType(t){ if(t.startsWith("cache."))return"cache"; if(t.startsWith("db."))return"rds"; return"ec2"; }
+function parseOptions(q){
+  // returns array of canonical option ids mentioned, in order
+  const found=[];
+  const push=id=>{ if(!found.includes(id)) found.push(id); };
+  // on-demand
+  if(/\bon[\s-]?demand\b|\bondemand\b/.test(q)) push("od");
+  // savings plan
+  const sp=/\bsavings?\s*plan/.test(q);
+  // term
+  const term3=/\b3[\s-]?(?:yr|year)/.test(q), term1=/\b1[\s-]?(?:yr|year)/.test(q);
+  // upfront kind
+  const allUp=/\b(all|full)\s*up[\s-]?front\b/.test(q);
+  const partUp=/\bpartial(?:\s*up[\s-]?front)?\b/.test(q);
+  const noUp=/\bno\s*up[\s-]?front\b/.test(q);
+  const kind = allUp?"A":partUp?"P":noUp?"N":(/(reserved|\bri\b|up[\s-]?front)/.test(q)?"A":null);
+  if(sp){ if(term3)push("sp3A"); else push("sp1A"); }
+  if(kind){ const yr=term3?"3":(term1?"1":"3"); push("ri"+yr+kind); }
+  return found;
+}
+function priceFor(service,type,optId,region){
+  const o=OPT_BY_ID[optId]; if(!o)return {err:"unknown option"};
+  if(service==="ec2"){
+    if(!state.ec2) return {err:"no EC2 data loaded"};
+    const row=state.ec2.instances.find(i=>i.type===type);
+    if(!row) return {err:`${type} not offered in ${region}`};
+    const k=o.ec2; return k&&row[k]!=null?{v:row[k]}:{err:`no ${o.label} price for ${type}`};
+  } else {
+    if(!state.rds) return {err:"no RDS/cache data loaded"};
+    const k=o.rds; if(!k) return {err:`${o.label} is EC2-only`};
+    const rows=rdsRows(service).filter(r=>r.t===type);
+    if(!rows.length) return {err:`${type} not offered in ${region}`};
+    // pick engine/deployment: honor words in q handled by caller; default single + first engine match
+    return {rows,k};
+  }
+}
+function answer(q){
+  const el=$("#answer"); el.classList.add("show");
+  const ql=q.toLowerCase();
+  const region=parseRegion(ql)||state.region;
+  const type=parseType(ql);
+  if(!type){ el.innerHTML=`<span class="err">Couldn't find an instance type. Try e.g. "m5.xlarge", "db.r6g.large" or "cache.r7g.large".</span>`; return; }
+  const service=serviceOfType(type);
+  const opts=parseOptions(ql);
+  const run=(data)=>{
+    const compute=opts.length?opts:["od"];
+    // resolve prices
+    const results=compute.map(id=>({id,label:OPT_BY_ID[id].label, ...resolvePrice(service,type,id,region,ql)}));
+    renderAnswer(el,{q,region,type,service,results});
+  };
+  // ensure the right region's data is loaded
+  if(region!==state.region){
+    Promise.all([
+      fetch(`data/ec2/${region}.json`).then(r=>r.ok?r.json():null).catch(()=>null),
+      fetch(`data/rds/${region}.json`).then(r=>r.ok?r.json():null).catch(()=>null)
+    ]).then(([e,r])=>{ askData={ec2:e,rds:r,region}; run(); });
+  } else { askData={ec2:state.ec2,rds:state.rds,region}; run(); }
+}
+let askData=null;
+function resolvePrice(service,type,optId,region,ql){
+  const o=OPT_BY_ID[optId];
+  if(service==="ec2"){
+    const d=askData.ec2; if(!d) return {err:"no EC2 data for "+region};
+    const row=d.instances.find(i=>i.type===type);
+    if(!row) return {err:`${type} not in ${region}`};
+    return o.ec2&&row[o.ec2]!=null?{v:row[o.ec2]}:{err:`no ${o.label} rate`};
+  }
+  const d=askData.rds; if(!d) return {err:"no data for "+region};
+  const k=o.rds; if(!k) return {err:`${o.label} is EC2-only`};
+  let rows=d.rows.filter(r=> service==="cache"? r.svc==="cache": r.svc!=="cache").filter(r=>r.t===type);
+  if(!rows.length) return {err:`${type} not in ${region}`};
+  // engine + deployment hints
+  const prods=(d.products||[]).filter(p=> service==="cache"?p.svc==="cache":p.svc==="rds");
+  let eng=prods.find(p=>ql.includes(p.k.replace(/-/g," "))||ql.includes(p.label.toLowerCase()));
+  if(!eng){ // common words
+    if(service==="cache"){ eng=prods.find(p=>ql.includes("redis"))||prods.find(p=>ql.includes("valkey"))||prods.find(p=>ql.includes("memcache"))||prods.find(p=>p.k==="redis")||prods[0]; }
+    else { eng=prods.find(p=>ql.includes("aurora")&&p.k.includes("aurora")&&(ql.includes("postgres")?p.k.includes("postgres"):ql.includes("mysql")?p.k.includes("mysql"):true))
+             ||prods.find(p=>ql.includes("postgres")&&p.k==="postgres")
+             ||prods.find(p=>ql.includes("mysql")&&p.k==="mysql")
+             ||prods.find(p=>p.k==="mysql")||prods[0]; }
+  }
+  const dep = /multi[\s-]?az\s*cluster/.test(ql)?"cluster": /multi[\s-]?az/.test(ql)?"multiaz":"single";
+  let pick=rows.filter(r=>r.e===(eng&&eng.k));
+  let dpick=pick.filter(r=>r.d===dep);
+  const chosen=(dpick[0]||pick[0]||rows[0]);
+  return chosen&&chosen[k]!=null?{v:chosen[k], eng:(eng&&eng.label), dep:chosen.d}:{err:`no ${o.label} rate for that engine/deployment`};
+}
+function renderAnswer(el,{q,region,type,service,results}){
+  const svcName={ec2:"EC2",rds:"RDS",cache:"ElastiCache"}[service];
+  const rlab=regionLabel(region);
+  const errs=results.filter(r=>r.err);
+  if(errs.length && results.every(r=>r.err)){ el.innerHTML=`<span class="err">${errs[0].err}.</span>`; return; }
+  let html=`<div><b>${type}</b> · ${svcName} · ${rlab}`;
+  if(results[0]&&results[0].eng) html+=` · ${results[0].eng}`+(results[0].dep?` · ${state.rds&&state.rds.deployment_labels&&state.rds.deployment_labels[results[0].dep]||results[0].dep}`:"");
+  html+="</div>";
+  if(results.length>=2 && results[0].v!=null && results[1].v!=null){
+    const a=results[0], b=results[1];
+    const diff=a.v-b.v, pct=a.v?Math.round(Math.abs(diff)/Math.max(a.v,b.v)*100):0;
+    const cheaper = diff>0? b: a, dearer = diff>0? a: b;
+    html+=`<table><tr><th>Option</th><th>$/hr</th><th>$/mo</th><th>$/yr</th></tr>`;
+    results.forEach(r=>{ html+=`<tr><th>${r.label}</th><td>${r.v==null?'—':'$'+r.v.toFixed(4)}</td><td>${r.v==null?'—':'$'+Math.round(r.v*730).toLocaleString()}</td><td>${r.v==null?'—':'$'+Math.round(r.v*8760).toLocaleString()}</td></tr>`; });
+    html+=`</table>`;
+    html+=`<p><span class="big">${cheaper.label}</span> saves <span class="good">$${Math.abs(diff).toFixed(4)}/hr (${pct}%)</span> vs ${dearer.label} — about <span class="good">$${Math.round(Math.abs(diff)*730).toLocaleString()}/mo</span> or <span class="good">$${Math.round(Math.abs(diff)*8760).toLocaleString()}/yr</span> per instance.</p>`;
+  } else {
+    const r=results[0];
+    if(r.err){ html+=`<p class="err">${r.err}</p>`; }
+    else html+=`<p><span class="big">$${r.v.toFixed(4)}/hr</span> &nbsp; ($${Math.round(r.v*730).toLocaleString()}/mo · $${Math.round(r.v*8760).toLocaleString()}/yr) — ${r.label}</p>`;
+  }
+  el.innerHTML=html;
+}
+
+// ---------- wiring ----------
+$("#askform").addEventListener("submit",e=>{e.preventDefault(); const q=$("#askq").value.trim(); if(q)answer(q);});
+document.querySelectorAll(".examples a").forEach(a=>a.addEventListener("click",()=>{$("#askq").value=a.dataset.q; answer(a.dataset.q);}));
+$("#region").addEventListener("change",e=>{state.region=e.target.value; loadRegionData();});
+$("#option").addEventListener("change",e=>{state.option=e.target.value; renderAll();});
+["filter-ec2"].forEach(id=>$("#"+id).addEventListener("input",renderEC2));
+$("#filter-rds").addEventListener("input",()=>renderRDSlike("rds"));
+$("#filter-cache").addEventListener("input",()=>renderRDSlike("cache"));
+$("#engine-rds").addEventListener("change",e=>{state.rdsEngine=e.target.value; buildDeploy("rds"); renderRDSlike("rds");});
+$("#deploy-rds").addEventListener("change",e=>{state.rdsDeploy=e.target.value; renderRDSlike("rds");});
+$("#engine-cache").addEventListener("change",e=>{state.cacheEngine=e.target.value; buildDeploy("cache"); renderRDSlike("cache");});
+$("#deploy-cache").addEventListener("change",e=>{state.cacheDeploy=e.target.value; renderRDSlike("cache");});
+$("#theme").addEventListener("click",()=>{
+  const cur=document.documentElement.getAttribute("data-theme");
+  const next=cur==="dark"?"light":cur==="light"?"dark":(matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark");
+  document.documentElement.setAttribute("data-theme",next); try{localStorage.setItem("awsdata-theme",next);}catch(e){}
+});
+(function initTheme(){try{const t=localStorage.getItem("awsdata-theme"); if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+
+// option selector
+$("#option").innerHTML = OPTIONS.map(o=>`<option value="${o.id}">${o.label}</option>`).join("");
+$("#option").value = state.option;
+
+// boot
+loadRegionIndex().then(loadRegionData);
+</script>
+</body>
+</html>

@@ -1,0 +1,301 @@
+{
+  "regions": [
+    {
+      "code": "af-south-1",
+      "rows": 2115,
+      "types": 225,
+      "products": 30,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-east-1",
+      "rows": 1873,
+      "types": 219,
+      "products": 21,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-east-2",
+      "rows": 1571,
+      "types": 154,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-northeast-1",
+      "rows": 5190,
+      "types": 479,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-northeast-2",
+      "rows": 4047,
+      "types": 366,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-northeast-3",
+      "rows": 2520,
+      "types": 257,
+      "products": 29,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-south-1",
+      "rows": 3846,
+      "types": 355,
+      "products": 33,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-south-2",
+      "rows": 1829,
+      "types": 236,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-1",
+      "rows": 4269,
+      "types": 412,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-2",
+      "rows": 4673,
+      "types": 448,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-3",
+      "rows": 2158,
+      "types": 246,
+      "products": 29,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-4",
+      "rows": 1355,
+      "types": 192,
+      "products": 27,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-5",
+      "rows": 2382,
+      "types": 251,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-6",
+      "rows": 1431,
+      "types": 158,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ap-southeast-7",
+      "rows": 1447,
+      "types": 175,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ca-central-1",
+      "rows": 4059,
+      "types": 359,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "ca-west-1",
+      "rows": 1341,
+      "types": 171,
+      "products": 21,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-central-1",
+      "rows": 4802,
+      "types": 456,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-central-2",
+      "rows": 1276,
+      "types": 194,
+      "products": 21,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-north-1",
+      "rows": 3248,
+      "types": 310,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-south-1",
+      "rows": 2349,
+      "types": 255,
+      "products": 26,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-south-2",
+      "rows": 2316,
+      "types": 278,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-west-1",
+      "rows": 5154,
+      "types": 486,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-west-2",
+      "rows": 3985,
+      "types": 385,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "eu-west-3",
+      "rows": 3349,
+      "types": 319,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "il-central-1",
+      "rows": 1200,
+      "types": 163,
+      "products": 21,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "me-central-1",
+      "rows": 1153,
+      "types": 147,
+      "products": 22,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "me-south-1",
+      "rows": 1534,
+      "types": 150,
+      "products": 20,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "mx-central-1",
+      "rows": 1725,
+      "types": 170,
+      "products": 24,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "sa-east-1",
+      "rows": 3909,
+      "types": 377,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-east-1",
+      "rows": 5472,
+      "types": 509,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-east-2",
+      "rows": 5296,
+      "types": 491,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-gov-east-1",
+      "rows": 2275,
+      "types": 280,
+      "products": 23,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-gov-west-1",
+      "rows": 2446,
+      "types": 302,
+      "products": 23,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-west-1",
+      "rows": 3538,
+      "types": 355,
+      "products": 30,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-west-2",
+      "rows": 5470,
+      "types": 509,
+      "products": 32,
+      "has_sp": true,
+      "has_aurora": true
+    },
+    {
+      "code": "us-west-2-lax-1",
+      "rows": 132,
+      "types": 26,
+      "products": 12,
+      "has_sp": false,
+      "has_aurora": false
+    }
+  ],
+  "generated": "2026-09-01T07:13:05Z"
+}

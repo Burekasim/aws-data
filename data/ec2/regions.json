@@ -1,0 +1,55 @@
+{
+  "regions": [
+    {
+      "code": "us-east-1",
+      "count": 1389,
+      "has_sp": true
+    },
+    {
+      "code": "us-east-2",
+      "count": 1234,
+      "has_sp": true
+    },
+    {
+      "code": "us-west-1",
+      "count": 674,
+      "has_sp": true
+    },
+    {
+      "code": "us-west-2",
+      "count": 1367,
+      "has_sp": true
+    },
+    {
+      "code": "eu-west-1",
+      "count": 1182,
+      "has_sp": true
+    },
+    {
+      "code": "eu-west-2",
+      "count": 821,
+      "has_sp": true
+    },
+    {
+      "code": "eu-central-1",
+      "count": 1176,
+      "has_sp": true
+    },
+    {
+      "code": "ap-southeast-1",
+      "count": 885,
+      "has_sp": true
+    },
+    {
+      "code": "ap-southeast-2",
+      "count": 940,
+      "has_sp": true
+    },
+    {
+      "code": "ap-northeast-1",
+      "count": 1174,
+      "has_sp": true
+    }
+  ],
+  "generated": "2026-09-01T07:36:14Z"
+}
