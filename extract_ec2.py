@@ -25,6 +25,12 @@ PURCHASE_KEY = {
     "All Upfront": "AU",
 }
 
+# Which guest OS to extract. Default Linux keeps existing behavior; set via
+# --os (or the OS_FILTER env var) to Windows / RHEL / "Ubuntu Pro". The
+# licenseModel filter in process_ec2 already isolates the License-Included
+# variant, so the same code path works for every OS.
+OS_WANT = os.environ.get("OS_FILTER", "Linux")
+
 
 def parse_memory(s):
     if not s:
@@ -71,7 +77,7 @@ def process_ec2(raw):
         # The server-side filters in build-data.sh already constrain
         # OS/tenancy/preInstalledSw/capacitystatus, but defend against
         # stragglers and licenseModel here.
-        if attrs.get("operatingSystem") != "Linux":
+        if attrs.get("operatingSystem") != OS_WANT:
             continue
         if attrs.get("tenancy") != "Shared":
             continue
@@ -419,11 +425,15 @@ def process_region(region, tmp_dir, out_dir):
 
 
 def main():
+    global OS_WANT
     ap = argparse.ArgumentParser()
     ap.add_argument("--regions", nargs="+", required=True)
     ap.add_argument("--tmp", default="tmp")
     ap.add_argument("--out", default="data")
+    ap.add_argument("--os", default=OS_WANT,
+                    help="Guest OS to extract (Linux, Windows, RHEL, 'Ubuntu Pro').")
     args = ap.parse_args()
+    OS_WANT = args.os
 
     os.makedirs(args.out, exist_ok=True)
 

@@ -719,9 +719,9 @@
 
 <header>
   <h1>EC2 pricing</h1>
-  <div class="sub">EC2 discount rates across every commitment option, in one table. Linux · Shared tenancy · No pre-installed software.</div>
+  <div class="sub">EC2 discount rates across every commitment option, in one table. Shared tenancy · No pre-installed software · License-included where applicable.</div>
   <div class="about">
-    <strong>About:</strong> <span class="about-lead">Click any instance type</span> to view detailed information and comparisons in one place, including pricing, region availability, generation comparison and more. Newer generations are often faster, cheaper, and more efficient and yet many workloads still run on hardware from 2017 or earlier. Use the filters to focus on specific launch years, purchasing models, or commitment terms.
+    <strong>About:</strong> pick an <strong>operating system</strong> to see how the license cost shifts every column (On-Demand, Spot, Savings Plans, Reserved). The <strong>Spot $/hr</strong> column is the <em>lowest current Spot price across the region's Availability Zones</em> for that OS. Filter by <strong>On-Demand $/hr</strong> to narrow by price (e.g. <code>&lt;=1</code>). All prices are <strong>license-included (all-in)</strong>: On-Demand, RHEL Spot and Windows Spot already include the OS license. Ubuntu Pro has no separate Spot market, so its Spot (marked <strong>≈</strong>) is Linux Spot plus the Ubuntu Pro subscription fee. <span class="about-lead">Click any instance type</span> for the full detail view, including region availability, generation comparison and CoreMark benchmarks.
   </div>
 </header>
 
@@ -729,6 +729,13 @@
   <div class="controls">
     <label for="region">Region</label>
     <select id="region" disabled><option>Loading regions…</option></select>
+    <label for="os">Operating system</label>
+    <select id="os">
+      <option value="linux">Linux</option>
+      <option value="ubuntu">Ubuntu Pro</option>
+      <option value="rhel">RHEL</option>
+      <option value="windows">Windows</option>
+    </select>
     <span id="status">Initializing…</span>
   </div>
   <div class="filters">
@@ -737,6 +744,7 @@
     <label>RAM <input type="text" id="ramFilter" placeholder=">= 32"></label>
     <label>Year <input type="text" id="yearFilter" placeholder=">= 2023"></label>
     <label>CoreMark <input type="text" id="coremarkFilter" placeholder=">= 50000"></label>
+    <label title="Filters on On-Demand $/hr. e.g. &lt;=1 for up to $1/hr, or &gt;=0.5">On-Demand $/hr <input type="text" id="priceFilter" placeholder="<= 1"></label>
     <span class="legend">
       Discount color:
       <span class="pct weak">&lt;20%</span>
@@ -756,6 +764,7 @@
     <col style="width:80px"> <!-- ram -->
     <col style="width:110px"><!-- coremark -->
     <col style="width:100px"><!-- od -->
+    <col style="width:95px"><col style="width:70px"><!-- spot $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y NU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y PU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y AU $/% -->
@@ -777,6 +786,7 @@
       <th>RAM (GiB)</th>
       <th>CoreMark</th>
       <th>On-Demand $/hr</th>
+      <th>Spot $/hr</th><th>Spot %</th>
       <th>SP 1y NU $/hr</th><th>SP 1y NU %</th>
       <th>SP 1y PU $/hr</th><th>SP 1y PU %</th>
       <th>SP 1y AU $/hr</th><th>SP 1y AU %</th>
@@ -908,12 +918,15 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
 <script>
 (function () {
-  const REGIONS_INDEX = "./data/regions.json";
-  const REGION_URL = (region) => `./data/${region}.json`;
+  // PROTOTYPE: pricing is split per operating system under data/<os>/.
+  let CURRENT_OS = "linux";
+  const REGIONS_INDEX = () => `./data/${CURRENT_OS}/regions.json`;
+  const REGION_URL = (region) => `./data/${CURRENT_OS}/${region}.json`;
   const DEFAULT_REGION = "us-east-1";
 
   // Fields shown in the main table (Standard RI + Compute SP).
   const PRICE_FIELDS = [
+    "spot",
     "ri_1y_NU", "ri_1y_PU", "ri_1y_AU",
     "ri_3y_NU", "ri_3y_PU", "ri_3y_AU",
     "sp_1y_NU", "sp_1y_PU", "sp_1y_AU",
@@ -950,6 +963,7 @@
 
   const GROUP_LABELS = {
     od: "On-Demand",
+    spot: "Spot (lowest AZ)",
     ri_std: "Reserved · Standard",
     ri_conv: "Reserved · Convertible",
     sp_comp: "Compute Savings Plan",
@@ -1119,6 +1133,7 @@
   const ramFilterEl = document.getElementById("ramFilter");
   const yearFilterEl = document.getElementById("yearFilter");
   const coremarkFilterEl = document.getElementById("coremarkFilter");
+  const priceFilterEl = document.getElementById("priceFilter");
 
   const modalEl = document.getElementById("detailModal");
   const modalTitleEl = document.getElementById("modalTitle");
@@ -1320,7 +1335,7 @@
   async function loadRegions() {
     setStatus("Loading region index…");
     try {
-      const res = await fetch(REGIONS_INDEX, { cache: "no-cache" });
+      const res = await fetch(REGIONS_INDEX(), { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const regions = (data.regions || []).slice().sort((a, b) => a.code.localeCompare(b.code));
@@ -1476,6 +1491,13 @@
           : (d == null ? "" : d)),
       },
       priceCol("od"),
+      { // Spot: Ubuntu Pro is derived (Linux spot + subscription fee) -> mark with ≈
+        data: "spot", className: "num",
+        render: (d, type, row) => (type === "sort" || type === "type")
+          ? sortValue(d)
+          : (d == null ? '<span class="empty">—</span>' : `${row.spot_est ? "≈" : ""}$${d.toFixed(4)}`),
+      },
+      pctCol("spot_pct"),
       priceCol("sp_1y_NU"), pctCol("sp_1y_NU_pct"),
       priceCol("sp_1y_PU"), pctCol("sp_1y_PU_pct"),
       priceCol("sp_1y_AU"), pctCol("sp_1y_AU_pct"),
@@ -1525,6 +1547,7 @@
     const ramPred = parseComparison(ramFilterEl.value);
     const yearPred = parseComparison(yearFilterEl.value);
     const coremarkPred = parseComparison(coremarkFilterEl.value);
+    const pricePred = parseComparison(priceFilterEl.value);
     const filtered = allRows.filter((row) => {
       if (familyTerms.length) {
         const t = row.type.toLowerCase();
@@ -1538,6 +1561,8 @@
       // CoreMark is null for types not in the benchmark CSV; filtering by
       // score excludes those.
       if (coremarkPred && !(row.coremark != null && coremarkPred(row.coremark))) return false;
+      // Price filter runs against On-Demand $/hr; rows without a price are excluded.
+      if (pricePred && !(row.od != null && pricePred(row.od))) return false;
       return true;
     });
     dataTable.clear();
@@ -2321,6 +2346,9 @@
       .map((o) => ({ ...o, price: row[o.field] }))
       .filter((o) => o.price != null);
     data.unshift({ field: "od", label: "On-Demand", group: "od", color: "#9b9b9b", price: od });
+    // Spot is not a commitment, so it bypasses the term/upfront toggles like
+    // On-Demand does — included in the comparison whenever a price exists.
+    if (row.spot != null) data.push({ field: "spot", label: "Spot (lowest AZ)", group: "spot", color: "#e08a2b", price: row.spot });
     data.sort((a, b) => a.price - b.price);
 
     // The legend (swatch -> purchasing option group) applies to both views.
@@ -2586,6 +2614,11 @@
     loadRegion();
     writeURLState();
   });
+  // PROTOTYPE: switching OS reloads the current region from that OS's data set.
+  document.getElementById("os").addEventListener("change", (e) => {
+    CURRENT_OS = e.target.value;
+    loadRegion();
+  });
   function onFilterInput() {
     applyFilters();
     writeURLState();
@@ -2595,6 +2628,7 @@
   ramFilterEl.addEventListener("input", onFilterInput);
   yearFilterEl.addEventListener("input", onFilterInput);
   coremarkFilterEl.addEventListener("input", onFilterInput);
+  priceFilterEl.addEventListener("input", onFilterInput);
   document.getElementById("modalClose").addEventListener("click", closeDetail);
   modalEl.addEventListener("click", (e) => {
     if (e.target.matches("[data-close]")) closeDetail();

@@ -209,6 +209,7 @@ resource "aws_iam_role_policy" "deploy" {
         "ec2:DescribeRegions",
         "ec2:DescribeInstanceTypes",
         "ec2:DescribeInstanceTypeOfferings",
+        "ec2:DescribeSpotPriceHistory",
         "pricing:GetProducts",
         "pricing:ListPriceLists",
         "pricing:GetPriceListFileUrl"

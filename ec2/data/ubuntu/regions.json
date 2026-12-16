@@ -1,0 +1,20 @@
+{
+  "regions": [
+    {
+      "code": "us-east-1",
+      "count": 1397,
+      "has_sp": true
+    },
+    {
+      "code": "eu-west-1",
+      "count": 1200,
+      "has_sp": true
+    },
+    {
+      "code": "ap-south-1",
+      "count": 840,
+      "has_sp": true
+    }
+  ],
+  "generated": "2026-12-16T23:04:44Z"
+}

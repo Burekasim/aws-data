@@ -98,12 +98,26 @@ jobs:
             --query 'InstanceTypeOfferings[].{AZID:Location,Type:InstanceType}' --no-cli-pager --output json \
             --cli-connect-timeout 10 --cli-read-timeout 30 > "tmp/ec2/offer_${REGION}.json" 2>/dev/null \
             || rm -f "tmp/ec2/offer_${REGION}.json" &
-          aws pricing get-products --service-code AmazonEC2 \
-            --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
-              "Type=TERM_MATCH,Field=operatingSystem,Value=Linux" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
-              "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
-            --region "$AWS_API_REGION" --output json --cli-connect-timeout 10 --cli-read-timeout 120 \
-            > "tmp/ec2/ec2_${REGION}.json" 2>/dev/null || rm -f "tmp/ec2/ec2_${REGION}.json" &
+          # EC2 On-Demand/Reserved per guest OS (Linux, Windows, RHEL, Ubuntu Pro).
+          # The licenseModel filter in extract_ec2.py isolates the License-Included
+          # variant, so all four share one code path. Prices are license-included.
+          for os_pair in "linux:Linux" "windows:Windows" "rhel:RHEL" "ubuntu:Ubuntu Pro"; do
+            oslug="${os_pair%%:*}"; osname="${os_pair#*:}"
+            aws pricing get-products --service-code AmazonEC2 \
+              --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
+                "Type=TERM_MATCH,Field=operatingSystem,Value=${osname}" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
+                "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
+              --region "$AWS_API_REGION" --output json --cli-connect-timeout 10 --cli-read-timeout 120 \
+              > "tmp/ec2/ec2_${oslug}_${REGION}.json" 2>/dev/null || rm -f "tmp/ec2/ec2_${oslug}_${REGION}.json" &
+          done
+          # Current Spot prices per product-description (min across AZs computed later).
+          spotnow="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for sd_pair in "linux_unix:Linux/UNIX" "windows:Windows" "red_hat_enterprise_linux:Red Hat Enterprise Linux"; do
+            sslug="${sd_pair%%:*}"; sdesc="${sd_pair#*:}"
+            aws ec2 describe-spot-price-history --region "$REGION" --product-descriptions "$sdesc" \
+              --start-time "$spotnow" --no-cli-pager --output json --cli-connect-timeout 10 --cli-read-timeout 60 \
+              > "tmp/ec2/spot_${sslug}_${REGION}.json" 2>/dev/null || rm -f "tmp/ec2/spot_${sslug}_${REGION}.json" &
+          done
           aws ec2 describe-instance-types --region "$REGION" --no-cli-pager --output json \
             --cli-connect-timeout 10 --cli-read-timeout 60 > "tmp/rds/types_${REGION}.json" 2>/dev/null \
             || rm -f "tmp/rds/types_${REGION}.json" &
@@ -147,10 +161,16 @@ jobs:
           # this one region's index slice — otherwise every slice's .regions[0] is
           # alphabetically-first af-south-1 and the merged picker shows it N times.
           rm -rf ec2/data rds/data && mkdir -p ec2/data rds/data
-          if [ -s "tmp/ec2/ec2_${REGION}.json" ]; then
-            python3 extract_ec2.py --regions "$REGION" --tmp tmp/ec2 --out ec2/data
-            mv "ec2/data/regions.json" "ec2/data/regions_${REGION}.json"
-          fi
+          for os_pair in "linux:Linux" "windows:Windows" "rhel:RHEL" "ubuntu:Ubuntu Pro"; do
+            oslug="${os_pair%%:*}"; osname="${os_pair#*:}"
+            if [ -s "tmp/ec2/ec2_${oslug}_${REGION}.json" ]; then
+              cp "tmp/ec2/ec2_${oslug}_${REGION}.json" "tmp/ec2/ec2_${REGION}.json"
+              python3 extract_ec2.py --os "$osname" --regions "$REGION" --tmp tmp/ec2 --out "ec2/data/${oslug}"
+              mv "ec2/data/${oslug}/regions.json" "ec2/data/${oslug}/regions_${REGION}.json"
+            fi
+          done
+          # Merge current Spot (lowest across AZs; Ubuntu Pro derived from Linux + fee).
+          python3 merge_spot.py --region "$REGION" --tmp tmp/ec2 --out ec2/data || true
           if [ -s "tmp/rds/rds_${REGION}.json" ]; then
             python3 extract_rds.py --regions "$REGION" --tmp tmp/rds --out rds/data
             mv "rds/data/regions.json" "rds/data/regions_${REGION}.json"
@@ -160,8 +180,8 @@ jobs:
         with:
           name: region-${{ matrix.region }}
           path: |
-            ec2/data/${{ matrix.region }}.json
-            ec2/data/regions_${{ matrix.region }}.json
+            ec2/data/*/${{ matrix.region }}.json
+            ec2/data/*/regions_${{ matrix.region }}.json
             rds/data/${{ matrix.region }}.json
             rds/data/regions_${{ matrix.region }}.json
           if-no-files-found: ignore
@@ -188,16 +208,21 @@ jobs:
         if: ${{ github.event_name != 'push' }}
         run: |
           set -euo pipefail
-          n=$(find artifacts -path '*/ec2/data/*.json' ! -name 'regions_*' | wc -l)
+          n=$(find artifacts -path '*/ec2/data/*/*.json' ! -name 'regions_*' | wc -l)
           [ "$n" -gt 0 ] || { echo "::error::no region data produced"; exit 1; }
-          rm -rf ec2/data rds/data && mkdir -p ec2/data rds/data
-          find artifacts -path '*/ec2/data/*.json' ! -name 'regions_*' -exec cp {} ec2/data/ \;
+          rm -rf ec2/data rds/data && mkdir -p rds/data
+          # EC2 pricing is split per guest OS: ec2/data/<os>/<region>.json + regions.json
+          for oslug in linux windows rhel ubuntu; do
+            mkdir -p "ec2/data/${oslug}"
+            find artifacts -path "*/ec2/data/${oslug}/*.json" ! -name 'regions_*' -exec cp {} "ec2/data/${oslug}/" \;
+            idx=$(find artifacts -path "*/ec2/data/${oslug}/regions_*.json")
+            [ -n "$idx" ] && jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
+              $idx > "ec2/data/${oslug}/regions.json"
+          done
           find artifacts -path '*/rds/data/*.json' ! -name 'regions_*' -exec cp {} rds/data/ \;
           jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
-            $(find artifacts -path '*/ec2/data/regions_*.json') > ec2/data/regions.json
-          jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
             $(find artifacts -path '*/rds/data/regions_*.json') > rds/data/regions.json
-          echo "assembled $(ls ec2/data | wc -l) ec2, $(ls rds/data | wc -l) rds files"
+          echo "assembled $(find ec2/data -name '*.json' | wc -l) ec2 (4 OS), $(ls rds/data | wc -l) rds files"
 
       - name: Validate JSON
         run: |
@@ -212,8 +237,8 @@ jobs:
           B: ${{ secrets.S3_BUCKET }}
         run: |
           set -euo pipefail
-          aws s3 sync ec2/data "s3://$B/ec2/data" --delete --content-type application/json --cache-control "public,max-age=86400"
-          aws s3 sync rds/data "s3://$B/rds/data" --delete --content-type application/json --cache-control "public,max-age=86400"
+          aws s3 sync ec2/data "s3://$B/ec2/data" --delete --content-type application/json --cache-control "public,max-age=28800"
+          aws s3 sync rds/data "s3://$B/rds/data" --delete --content-type application/json --cache-control "public,max-age=28800"
 
       - name: Deploy site (html + assets, every run)
         env:
