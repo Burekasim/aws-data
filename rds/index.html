@@ -65,7 +65,20 @@
   h1 { margin: 0 0 4px 0; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
   h1 .by { font-weight: 400; opacity: .7; }
   h1 .brand-icon { height: 0.9em; width: auto; }
-  .sub { color: var(--muted); font-size: 13px; }
+  .sub { color: var(--muted); font-size: 13px; max-height: 60px; overflow: hidden; transition: max-height .25s ease, opacity .2s ease, margin .25s ease; }
+  /* When the table is scrolled, shrink the intro text so the table grows. */
+  header, .sub, .about { will-change: max-height; }
+  body.compact-head header { margin-bottom: 8px; }
+  body.compact-head .sub,
+  body.compact-head .about {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+  }
   .about {
     margin-top: 10px;
     padding: 12px 16px;
@@ -76,6 +89,9 @@
     color: #4a3a1a;
     font-size: 13px;
     line-height: 1.55;
+    max-height: 600px;
+    overflow: hidden;
+    transition: max-height .3s ease, opacity .2s ease, margin .25s ease, padding .25s ease, border-width .25s ease;
   }
   .about strong { color: var(--accent-dark); }
   .about .about-lead { font-weight: 700; font-size: 15px; }
@@ -2218,8 +2234,16 @@
     const btn = document.getElementById("toTop");
     const scroller = document.querySelector(".table-scroll");
     if (!btn || !scroller) return;
-    const onScroll = () => btn.classList.toggle("visible", scroller.scrollTop > 300);
+    const onScroll = () => {
+      const y = Math.max(scroller.scrollTop, window.scrollY);
+      btn.classList.toggle("visible", y > 300);
+      // Collapse the intro text once scrolled, with hysteresis so the layout
+      // shift from collapsing doesn't cause flicker near the threshold.
+      if (y > 60) document.body.classList.add("compact-head");
+      else if (y < 10) document.body.classList.remove("compact-head");
+    };
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     btn.addEventListener("click", () => scroller.scrollTo({ top: 0, behavior: "smooth" }));
   })();
