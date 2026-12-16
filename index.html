@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AWS Data — EC2 · RDS · ElastiCache pricing</title>
 <meta name="description" content="Amazon EC2, RDS/Aurora and ElastiCache pricing and hardware across every region and purchasing option, in one place — with a natural-language price question box.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>💰</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23232F3E'/><text x='16' y='15' font-family='Arial,Helvetica,sans-serif' font-size='11' font-weight='700' fill='%23ffffff' text-anchor='middle'>aws</text><path d='M7 21q9 5 18 0' stroke='%23FF9900' stroke-width='2.4' fill='none' stroke-linecap='round'/><path d='M22 18.5l3 2-2 2.4z' fill='%23FF9900'/></svg>"><text y='14' font-size='14'>💰</text></svg>">
 <style>
 :root{
   --bar:#141b26; --bar2:#1d2736; --ink:#eef2f7; --muted:#9aa7bd; --line:#2a3647;
@@ -72,13 +72,20 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f
 <script>
 "use strict";
 // ---------- tabs ----------
-const FRAME_SRC = { ec2: "ec2/index.html", rds: "rds/index.html", cache: "rds/index.html#svc=cache" };
+// A changing query param forces the iframe to actually reload on every switch
+// (a hash-only change would not reload, so RDS->ElastiCache would do nothing).
+function frameURL(svc){
+  const b = "v=" + Date.now();
+  if(svc==="ec2")   return "ec2/index.html?" + b;
+  if(svc==="cache") return "rds/index.html?" + b + "#svc=cache";
+  return "rds/index.html?" + b + "#svc=rds";
+}
 const frame = document.getElementById("frame");
 let currentSvc = "ec2";
 function showTab(svc){
   currentSvc = svc;
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active", b.dataset.svc===svc));
-  frame.src = FRAME_SRC[svc];
+  frame.src = frameURL(svc);
 }
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.svc)));
 
