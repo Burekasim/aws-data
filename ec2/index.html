@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<title>EC2Data by DoiT.com</title>
+<meta name="description" content="Explore Amazon EC2 pricing and hardware across every region and purchasing option — On-Demand, Savings Plans and Reserved Instances — with launch years, generation comparisons and CoreMark benchmarks.">
+<link rel="icon" type="image/png" href="assets/cloud-intelligence.png">
+<link rel="apple-touch-icon" href="assets/cloud-intelligence.png">
+<!-- Open Graph (WhatsApp, Facebook, LinkedIn, Slack, …) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EC2Data by DoiT.com">
+<meta property="og:title" content="EC2Data by DoiT.com">
+<meta property="og:description" content="Explore Amazon EC2 pricing and hardware across every region and purchasing option — On-Demand, Savings Plans and Reserved Instances — with launch years, generation comparisons and CoreMark benchmarks.">
+<meta property="og:url" content="https://d3c2pmgdjt57er.cloudfront.net/">
+<meta property="og:image" content="https://d3c2pmgdjt57er.cloudfront.net/assets/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EC2Data by DoiT.com">
+<!-- Twitter / X card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="EC2Data by DoiT.com">
+<meta name="twitter:description" content="Explore Amazon EC2 pricing and hardware across every region and purchasing option, with generation comparisons and CoreMark benchmarks.">
+<meta name="twitter:image" content="https://d3c2pmgdjt57er.cloudfront.net/assets/og-image.png">
+<!-- warm up the CDN connections early (render-blocking libs load from these) -->
+<link rel="preconnect" href="https://cdn.datatables.net" crossorigin>
+<link rel="preconnect" href="https://code.jquery.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.min.css">
+<style>
+  :root {
+    --bg: #fafafa;
+    --fg: #1a1a1a;
+    --muted: #6b6b6b;
+    --border: #e3e3e3;
+    --card: #ffffff;
+    --accent: #ff9900;
+    --accent-dark: #e08600;
+    --pos: #117a3d;
+    --pos-bg: #e7f6ec;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 14px;
+    /* Full-height column so the table panel is the ONLY vertical scroller:
+       the header freezes on vertical scroll and the whole table scrolls
+       horizontally, with no competing page scroll. */
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header, .card, footer { flex: 0 0 auto; }
+  header { margin-bottom: 16px; }
+  h1 { margin: 0 0 4px 0; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
+  h1 .by { font-weight: 400; opacity: .7; }
+  h1 .doit-icon { height: 0.9em; width: auto; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .notice {
+    margin-top: 6px;
+    padding: 6px 10px;
+    background: #fff4e0;
+    border-left: 3px solid #d6932b;
+    color: #6e4a00;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-block;
+  }
+  .about {
+    margin-top: 12px;
+    padding: 14px 16px;
+    background: #fff7ec;
+    border: 1px solid var(--accent);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    color: #4a3a1a;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .about strong { color: var(--accent-dark); }
+  .about .about-lead { font-weight: 700; font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  label { font-weight: 600; }
+  select, button {
+    padding: 8px 12px;
+    font-size: 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: white;
+    font-family: inherit;
+  }
+  select { min-width: 220px; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: var(--accent-dark); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #status {
+    color: var(--muted);
+    font-size: 13px;
+    margin-left: 4px;
+    flex-grow: 1;
+  }
+  #status.error { color: #c0392b; }
+  #status.success { color: var(--pos); }
+  .filters {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .filters label { font-weight: normal; font-size: 13px; }
+  .filters input[type="text"],
+  .filters input[type="number"] {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .filters input[type="text"] { width: 180px; }
+  .filters input[type="number"] { width: 70px; }
+  details.naming-ref {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  details.naming-ref summary {
+    cursor: pointer;
+    padding: 4px 0;
+    font-weight: 600;
+    color: var(--fg);
+    list-style: none;
+    user-select: none;
+  }
+  details.naming-ref summary::before {
+    content: "▸";
+    display: inline-block;
+    width: 16px;
+    color: var(--accent);
+    transition: transform 0.15s;
+  }
+  details.naming-ref[open] summary::before { transform: rotate(90deg); }
+  .naming-table {
+    border-collapse: collapse;
+    font-size: 12px;
+    margin: 12px 0 8px;
+  }
+  .naming-table th {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    color: var(--accent-dark);
+    text-align: left;
+    padding: 4px 18px 4px 0;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  .naming-table td {
+    padding: 4px 32px 4px 0;
+    color: var(--fg);
+    vertical-align: top;
+  }
+  .naming-section-label {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding-top: 10px !important;
+  }
+  .family-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .family-chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: white;
+    color: var(--muted);
+    cursor: pointer;
+    text-decoration: line-through;
+  }
+  .family-chip.active {
+    background: #fff4e0;
+    color: #6e4a00;
+    border-color: #d6932b;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .family-chip:hover { border-color: var(--accent); }
+  .table-scroll {
+    overflow: auto;         /* scroll both axes inside the panel */
+    flex: 1 1 auto;         /* fill the remaining viewport height */
+    min-height: 0;          /* allow it to shrink so its own scrollbar shows */
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+  }
+  /* DataTables 2.x wraps the table in nested flex "layout" rows/cells; that
+     flex context defeats the sticky <thead>. Flatten them to plain blocks so
+     the table is a normal block descendant of .table-scroll and the header
+     reliably freezes on vertical scroll. (dom:"t" → no control rows to lay out.) */
+  .table-scroll .dt-container,
+  .table-scroll .dt-layout-row,
+  .table-scroll .dt-layout-cell {
+    display: block !important;
+    margin: 0 !important;
+    width: 100%;
+  }
+  .dataTables_wrapper { padding: 0 !important; }
+  table.dataTable {
+    font-size: 12px;
+    border-collapse: separate !important;
+    border-spacing: 0;
+    /* Auto layout — let column widths follow content. The colgroup widths
+       below act as hints but won't fight the table into being invisible
+       the way table-layout: fixed + explicit width did. */
+  }
+  table.dataTable thead th {
+    white-space: nowrap;
+    background: #ececec;
+    border-bottom: 2px solid var(--border) !important;
+    /* Symmetric horizontal padding so text stays visually centered even
+       though DataTables reserves ~22px on the right for its sort icon. */
+    padding: 8px 24px !important;
+    font-weight: 600;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* Real sticky header (same table → columns can never misalign) that also
+       tracks horizontal scroll, unlike the DataTables FixedHeader clone.
+       !important is required: DataTables forces position:relative on every
+       sortable header cell (.dt-orderable-*) with higher specificity. */
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 3;
+  }
+  .col-resize-handle {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 5;
+  }
+  .col-resize-handle:hover,
+  .col-resize-handle.dragging { background: rgba(255, 153, 0, 0.45); }
+  body.col-resizing { cursor: col-resize !important; user-select: none !important; }
+  table.dataTable tbody td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+  /* Light vertical separator between columns. */
+  table.dataTable thead th,
+  table.dataTable tbody td {
+    border-right: 1px solid #ececec;
+  }
+  table.dataTable thead th:last-child,
+  table.dataTable tbody td:last-child {
+    border-right: none;
+  }
+  /* Freeze the first column (Instance Type) during horizontal scroll so the
+     row stays identifiable. Opaque backgrounds keep DataTables' inset-shadow
+     stripe and hover tints layered on top; a heavier right border marks the
+     edge. The header corner cell is sticky on BOTH axes (top + left). */
+  .table-scroll table.dataTable thead th:first-child,
+  .table-scroll table.dataTable tbody td:first-child {
+    position: sticky;
+    left: 0;
+    border-right: 2px solid #d9d9d9;
+  }
+  .table-scroll table.dataTable tbody td:first-child {
+    background: #fff;
+    z-index: 2;
+  }
+  .table-scroll table.dataTable thead th:first-child {
+    background: #ececec;
+    top: 0;
+    z-index: 4;
+  }
+  table.dataTable tbody tr:hover { background: #fafcff !important; }
+  table.dataTable thead th,
+  table.dataTable tbody td,
+  table.dataTable tbody td.dt-type-numeric,
+  table.dataTable tbody td.dt-type-date,
+  table.dataTable tbody td.num,
+  table.dataTable tbody td.instance-type {
+    text-align: center !important;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  /* Instance Type opens the detail modal. Keep the resting look clean — normal
+     dark mono text plus a faint gray chevron — and only emphasize on row hover
+     (accent text + the chevron turns orange and nudges right), so the table
+     isn't flooded with color. */
+  .instance-type {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+  }
+  td.instance-type::after {
+    content: "";
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-left: 6px;
+    vertical-align: -1px;
+    background-color: #c4c4c4;
+    transition: background-color .15s ease, transform .15s ease;
+    -webkit-mask: no-repeat center / contain
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 6 15 12 9 18'/%3E%3C/svg%3E");
+    mask: no-repeat center / contain
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 6 15 12 9 18'/%3E%3C/svg%3E");
+  }
+  table.dataTable tbody tr:hover td.instance-type {
+    color: var(--accent-dark);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  table.dataTable tbody tr:hover td.instance-type::after {
+    background-color: var(--accent);
+    transform: translateX(2px);
+  }
+  .pct {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--pos-bg);
+    color: var(--pos);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .pct.weak { background: #fff3e0; color: #9a5b00; }
+  .pct.none { background: transparent; color: var(--muted); padding: 0; font-weight: normal; }
+  .pct.strong { background: #c8ecd4; color: #0a5024; }
+  .pct.elite { background: #9bdcb1; color: #053816; }
+  .empty { color: #cbcbcb; }
+  /* AZ-ID chips (used in the per-instance "Compare regions" availability table). */
+  .azwrap { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .azchip {
+    display: inline-block; padding: 0 5px; border-radius: 3px;
+    background: #eef3fb; color: #2b4a73; border: 1px solid #d4e0f0;
+    font-size: 11px; font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .azcount { color: var(--muted); font-size: 11px; margin-right: 5px; }
+  /* Availability-per-region table inside the instance modal. */
+  .avail-wrap { margin-top: 16px; }
+  .avail-head { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .avail-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .avail-table th, .avail-table td {
+    text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top;
+  }
+  .avail-table th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--bg); }
+  .avail-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+  .avail-loc { color: var(--muted); margin-left: 6px; font-size: 12px; }
+  .avail-no { color: #cbcbcb; }
+  .avail-na { color: var(--muted); font-style: italic; }
+  tr.avail-cur { background: #fff8ec; }
+  tr.avail-cur .avail-code { color: var(--accent-dark); }
+  .legend { display: flex; gap: 8px; font-size: 11px; margin-top: 8px; align-items: center; color: var(--muted); }
+  .legend .pct { font-size: 10px; }
+  .dataTables_wrapper .dataTables_length,
+  .dataTables_wrapper .dataTables_filter,
+  .dataTables_wrapper .dataTables_info,
+  .dataTables_wrapper .dataTables_paginate { font-size: 13px; }
+  .dataTables_wrapper { padding-top: 8px; }
+  footer {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+  footer a { color: var(--muted); text-decoration: underline; }
+  footer .row { margin-top: 6px; }
+  footer .pricing-links a { margin: 0 6px; }
+  footer .built-by { margin-top: 10px; font-style: italic; }
+
+  #grid tbody tr { cursor: pointer; }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: none;
+  }
+  .modal.open { display: block; }
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 15, 25, 0.55);
+  }
+  .modal-card {
+    position: relative;
+    background: var(--card);
+    max-width: 980px;
+    margin: 4vh auto;
+    padding: 24px 28px 28px;
+    border-radius: 12px;
+    max-height: 92vh;
+    overflow: auto;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  }
+  .modal-close {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    border: none;
+    background: transparent;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .modal-close:hover { color: var(--fg); }
+  .modal-header h2 {
+    margin: 0 0 4px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 22px;
+  }
+  .modal-header .meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  .modal-header .meta strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .chart-wrap {
+    position: relative;
+    height: 540px;
+    margin-bottom: 16px;
+  }
+  .modal-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .modal-tab {
+    background: none;
+    border: none;
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    font-family: inherit;
+  }
+  .modal-tab.active {
+    color: var(--fg);
+    border-bottom-color: var(--accent);
+  }
+  .modal-tab:hover:not(.active) { color: var(--fg); }
+  .modal-pane.hidden { display: none; }
+  .gen-caption {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 8px;
+    text-align: center;
+  }
+  .upfront-toggles {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .upfront-toggles .toggle-group {
+    display: flex;
+    gap: 18px;
+  }
+  .upfront-toggles label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .legend-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 6px 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend-rows .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .coremark-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .coremark-controls label { font-size: 13px; font-weight: 600; }
+  .coremark-controls select { min-width: 150px; padding: 6px 10px; font-size: 13px; }
+  .cm-action {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: #fff4e0;
+    color: #6e4a00;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .cm-action:hover { border-color: var(--accent); }
+  .coremark-table-wrap, .options-table-wrap { overflow: auto; max-height: 540px; }
+  table.cm-table {
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.cm-table th, table.cm-table td {
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  table.cm-table thead th { background: #ececec; position: sticky; top: 0; z-index: 2; }
+  table.cm-table th.cm-fam {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    text-align: left;
+    background: #f6f6f6;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+  }
+  table.cm-table td.empty { color: #cbcbcb; }
+  /* The "All discount options" table view: a left-aligned option column with a
+     colour swatch matching the chart bars, then category / price / discount. */
+  table.opt-table th.opt-name {
+    text-align: left;
+    font-family: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  table.opt-table td { white-space: nowrap; }
+  /* Centre the table in the pane rather than hugging the left edge. */
+  .options-table-wrap { text-align: center; }
+  table.opt-table { display: inline-table; margin: 0 auto; text-align: left; }
+  /* Toolbar above the table in Table view: a hint + the Filter / Show all
+     buttons. Selection itself happens by clicking rows in the table. */
+  .options-table-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 4px 0 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .options-picker-actions { display: flex; gap: 8px; white-space: nowrap; }
+  .opt-filter-btn, .opt-showall-btn {
+    font: inherit;
+    font-size: 12px;
+    padding: 5px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .opt-filter-btn { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+  .opt-filter-btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .opt-filter-btn:disabled { background: #c9c9c9; border-color: #c9c9c9; cursor: default; }
+  .opt-showall-btn { background: #fff; color: var(--fg); border: 1px solid var(--border); }
+  .opt-showall-btn:hover { background: #f0f0f0; }
+  /* Selectable table rows: click to highlight, Filter keeps only the highlighted. */
+  table.opt-table tbody tr { cursor: pointer; }
+  table.opt-table tbody tr:hover td,
+  table.opt-table tbody tr:hover th.opt-name { background: #f4f8fd; }
+  table.opt-table tbody tr.selected td,
+  table.opt-table tbody tr.selected th.opt-name {
+    background: #e6f0fb;
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  table.opt-table tbody tr.selected:hover td,
+  table.opt-table tbody tr.selected:hover th.opt-name { background: #dce9f8; }
+  /* Frozen header: the shared cm-table thead is already sticky at top:0; keep it
+     opaque and above everything so rows scroll under it. */
+  table.opt-table thead th { background: #ececec; z-index: 3; }
+  /* Pinned On-Demand (baseline) row: sticks just under the header (top set to the
+     measured header height via --thead-h) with an opaque tint. */
+  table.opt-table tbody tr.od-pinned th.opt-name,
+  table.opt-table tbody tr.od-pinned td {
+    position: sticky;
+    top: var(--thead-h, 28px);
+    z-index: 2;
+    background: #f6f8f1;
+    border-bottom: 2px solid var(--border);
+  }
+  table.opt-table tbody tr.od-pinned.selected th.opt-name,
+  table.opt-table tbody tr.od-pinned.selected td { background: #e6f0fb; }
+  table.opt-table tbody tr.od-pinned:hover th.opt-name,
+  table.opt-table tbody tr.od-pinned:hover td { background: #eef1e6; }
+  table.opt-table .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  /* Floating "back to the top of the table" button — appears once scrolled. */
+  #toTop {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(8px);
+    transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+    z-index: 50;
+  }
+  #toTop.visible { opacity: 1; visibility: visible; transform: translateY(0); }
+  #toTop:hover { background: var(--accent-dark); }
+  .chart-wrap canvas { cursor: pointer; }
+  .copy-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 32px;
+    transform: translateX(-50%) translateY(12px);
+    background: #12203a;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.35;
+    box-shadow: 0 8px 28px rgba(0,0,0,.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index: 1000;
+    max-width: 90vw;
+    text-align: center;
+  }
+  .copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>EC2Data <span class="by">by</span> <img class="doit-icon" src="assets/cloud-intelligence.png" alt="DoiT"> <span class="by">DoiT.com</span></h1>
+  <div class="sub">EC2 discount rates across every commitment option, in one table. Linux · Shared tenancy · No pre-installed software.</div>
+  <div class="about">
+    <strong>About EC2Data by DoiT.com:</strong> <span class="about-lead">Click any instance type</span> to view detailed information and comparisons in one place, including pricing, region availability, generation comparison and more. Newer generations are often faster, cheaper, and more efficient and yet many workloads still run on hardware from 2017 or earlier. Use the filters to focus on specific launch years, purchasing models, or commitment terms.
+  </div>
+</header>
+
+<div class="card">
+  <div class="controls">
+    <label for="region">Region</label>
+    <select id="region" disabled><option>Loading regions…</option></select>
+    <span id="status">Initializing…</span>
+  </div>
+  <div class="filters">
+    <label>Instance filter: <input type="text" id="familyFilter" placeholder="e.g. t3,t4g,t8i or m5.metal" title="Comma-separated; matches any of the terms"></label>
+    <label>vCPU <input type="text" id="vcpuFilter" placeholder=">= 8"></label>
+    <label>RAM <input type="text" id="ramFilter" placeholder=">= 32"></label>
+    <label>Year <input type="text" id="yearFilter" placeholder=">= 2023"></label>
+    <label>CoreMark <input type="text" id="coremarkFilter" placeholder=">= 50000"></label>
+    <span class="legend">
+      Discount color:
+      <span class="pct weak">&lt;20%</span>
+      <span class="pct">20–40%</span>
+      <span class="pct strong">40–60%</span>
+      <span class="pct elite">&gt;60%</span>
+    </span>
+  </div>
+</div>
+
+<div class="table-scroll">
+<table id="grid" class="display compact">
+  <colgroup>
+    <col style="width:150px"><!-- type -->
+    <col style="width:70px"> <!-- year -->
+    <col style="width:70px"> <!-- vcpu -->
+    <col style="width:80px"> <!-- ram -->
+    <col style="width:110px"><!-- coremark -->
+    <col style="width:100px"><!-- od -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 1y NU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 1y PU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 1y AU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 3y NU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 3y PU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- sp 3y AU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 1y NU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 1y PU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 1y AU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 3y NU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 3y PU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- ri 3y AU $/% -->
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Instance Type</th>
+      <th>Year</th>
+      <th>vCPU</th>
+      <th>RAM (GiB)</th>
+      <th>CoreMark</th>
+      <th>On-Demand $/hr</th>
+      <th>SP 1y NU $/hr</th><th>SP 1y NU %</th>
+      <th>SP 1y PU $/hr</th><th>SP 1y PU %</th>
+      <th>SP 1y AU $/hr</th><th>SP 1y AU %</th>
+      <th>SP 3y NU $/hr</th><th>SP 3y NU %</th>
+      <th>SP 3y PU $/hr</th><th>SP 3y PU %</th>
+      <th>SP 3y AU $/hr</th><th>SP 3y AU %</th>
+      <th>RI 1y NU $/hr</th><th>RI 1y NU %</th>
+      <th>RI 1y PU $/hr</th><th>RI 1y PU %</th>
+      <th>RI 1y AU $/hr</th><th>RI 1y AU %</th>
+      <th>RI 3y NU $/hr</th><th>RI 3y NU %</th>
+      <th>RI 3y PU $/hr</th><th>RI 3y PU %</th>
+      <th>RI 3y AU $/hr</th><th>RI 3y AU %</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+</div>
+
+<footer>
+  <div>
+    Prices generated offline via <code>aws pricing</code> CLI.
+    NU = No Upfront · PU = Partial Upfront · AU = All Upfront.
+    Main table shows Standard RI + Compute SP; click any row for full breakdown including Convertible RI and EC2 Instance SP.
+    <span id="generated"></span>
+  </div>
+  <div class="row pricing-links">
+    AWS pricing references:
+    <a href="https://aws.amazon.com/ec2/pricing/on-demand/" target="_blank" rel="noopener noreferrer">On-Demand</a>·
+    <a href="https://aws.amazon.com/savingsplans/compute-pricing/" target="_blank" rel="noopener noreferrer">Savings Plans</a>·
+    <a href="https://aws.amazon.com/ec2/pricing/reserved-instances/pricing/" target="_blank" rel="noopener noreferrer">Reserved Instances</a>
+  </div>
+  <div class="row pricing-links">
+    Launch-year data: <a href="https://instancetyp.es/" target="_blank" rel="noopener noreferrer">instancetyp.es</a>
+    &nbsp;·&nbsp; CoreMark scores: <a href="https://github.com/vantage-sh/ec2instances.info/blob/main/scraper/aws/ec2/extras/manually_fetched_data.json" target="_blank" rel="noopener noreferrer">vantage-sh/ec2instances.info</a>
+  </div>
+  <div class="built-by">
+    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>.
+  </div>
+</footer>
+
+<div class="modal" id="detailModal" aria-hidden="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+    <div class="modal-header">
+      <h2 id="modalTitle">—</h2>
+      <div class="meta" id="modalMeta"></div>
+    </div>
+    <div class="modal-tabs">
+      <button type="button" class="modal-tab active" data-tab="options">All discount options</button>
+      <button type="button" class="modal-tab" data-tab="generations">Compare generations</button>
+      <button type="button" class="modal-tab" data-tab="regions">Compare regions</button>
+      <button type="button" class="modal-tab" data-tab="coremark">Compare CoreMark</button>
+    </div>
+    <div class="modal-pane" data-pane="options">
+      <div class="upfront-toggles">
+        <div class="toggle-group">
+          <label><input type="checkbox" id="togglePU" checked> Partial Upfront</label>
+          <label><input type="checkbox" id="toggleAU" checked> All Upfront</label>
+        </div>
+        <div class="toggle-group">
+          <label><input type="checkbox" id="toggle1y" checked> 1 year</label>
+          <label><input type="checkbox" id="toggle3y" checked> 3 years</label>
+        </div>
+        <div class="toggle-group">
+          <label><input type="checkbox" id="toggleFlexible" checked> Convertible RI &amp; Compute SP</label>
+          <label><input type="checkbox" id="toggleStandard" checked> Standard RI &amp; EC2 Instance SP</label>
+        </div>
+        <div class="toggle-group">
+          <label>View
+            <select id="optionsView">
+              <option value="chart">Chart</option>
+              <option value="table">Table</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="chart-wrap" id="optionsChartWrap"><canvas id="modalChart"></canvas></div>
+      <div id="optionsTableTools" class="options-table-tools" style="display:none">
+        <span class="options-tools-hint" id="optionsToolsHint">Click rows to select them, then Filter to keep only those.</span>
+        <span class="options-picker-actions">
+          <button type="button" id="optionsFilterBtn" class="opt-filter-btn">Filter</button>
+          <button type="button" id="optionsShowAllBtn" class="opt-showall-btn">Show all</button>
+        </span>
+      </div>
+      <div id="optionsTable" class="options-table-wrap" style="display:none"></div>
+      <div class="legend-rows" id="modalLegend"></div>
+    </div>
+    <div class="modal-pane hidden" data-pane="generations">
+      <div id="genFamilies" class="family-chips"></div>
+      <div class="chart-wrap"><canvas id="genChart"></canvas></div>
+      <div class="gen-caption" id="genCaption"></div>
+    </div>
+    <div class="modal-pane hidden" data-pane="regions">
+      <div class="chart-wrap"><canvas id="regionChart"></canvas></div>
+      <div class="gen-caption" id="regionCaption"></div>
+      <div class="avail-wrap" id="regionAvail"></div>
+    </div>
+    <div class="modal-pane hidden" data-pane="coremark">
+      <div class="coremark-controls">
+        <label>Compare
+          <select id="coremarkScope">
+            <option value="within">Within generation (g6, g6i, g6n…)</option>
+            <option value="across">Across generations (g6, g7, g8…)</option>
+          </select>
+        </label>
+        <label>View
+          <select id="coremarkType">
+            <option value="line">Line</option>
+            <option value="column">Column</option>
+            <option value="bar">Bar (horizontal)</option>
+            <option value="table">Table</option>
+            <option value="heatmap">Heatmap</option>
+          </select>
+        </label>
+      </div>
+      <div id="coremarkFamilies" class="family-chips"></div>
+      <div class="chart-wrap" id="coremarkChartWrap"><canvas id="coremarkChart"></canvas></div>
+      <div id="coremarkTable" class="coremark-table-wrap" style="display:none"></div>
+      <div class="gen-caption" id="coremarkCaption"></div>
+    </div>
+  </div>
+</div>
+
+<div id="copyToast" class="copy-toast" role="status" aria-live="polite"></div>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script>
+(function () {
+  const REGIONS_INDEX = "./data/regions.json";
+  const REGION_URL = (region) => `./data/${region}.json`;
+  const DEFAULT_REGION = "us-east-1";
+
+  // Fields shown in the main table (Standard RI + Compute SP).
+  const PRICE_FIELDS = [
+    "ri_1y_NU", "ri_1y_PU", "ri_1y_AU",
+    "ri_3y_NU", "ri_3y_PU", "ri_3y_AU",
+    "sp_1y_NU", "sp_1y_PU", "sp_1y_AU",
+    "sp_3y_NU", "sp_3y_PU", "sp_3y_AU",
+  ];
+
+  // All 24 options surfaced in the per-instance chart.
+  const CHART_OPTIONS = [
+    { field: "ri_1y_NU",  label: "Reserved Standard · 1 year · No Upfront",      group: "ri_std",   color: "#7eb6e8" },
+    { field: "ri_1y_PU",  label: "Reserved Standard · 1 year · Partial Upfront", group: "ri_std",   color: "#5b9bd5" },
+    { field: "ri_1y_AU",  label: "Reserved Standard · 1 year · All Upfront",     group: "ri_std",   color: "#3f7fbf" },
+    { field: "ri_3y_NU",  label: "Reserved Standard · 3 years · No Upfront",     group: "ri_std",   color: "#2d5e94" },
+    { field: "ri_3y_PU",  label: "Reserved Standard · 3 years · Partial Upfront",group: "ri_std",   color: "#234774" },
+    { field: "ri_3y_AU",  label: "Reserved Standard · 3 years · All Upfront",    group: "ri_std",   color: "#173255" },
+    { field: "ric_1y_NU", label: "Reserved Convertible · 1 year · No Upfront",      group: "ri_conv", color: "#9fd4a6" },
+    { field: "ric_1y_PU", label: "Reserved Convertible · 1 year · Partial Upfront", group: "ri_conv", color: "#74bf81" },
+    { field: "ric_1y_AU", label: "Reserved Convertible · 1 year · All Upfront",     group: "ri_conv", color: "#4ea35f" },
+    { field: "ric_3y_NU", label: "Reserved Convertible · 3 years · No Upfront",     group: "ri_conv", color: "#358146" },
+    { field: "ric_3y_PU", label: "Reserved Convertible · 3 years · Partial Upfront",group: "ri_conv", color: "#236132" },
+    { field: "ric_3y_AU", label: "Reserved Convertible · 3 years · All Upfront",    group: "ri_conv", color: "#15431f" },
+    { field: "sp_1y_NU",  label: "Compute Savings Plan · 1 year · No Upfront",      group: "sp_comp", color: "#f6c280" },
+    { field: "sp_1y_PU",  label: "Compute Savings Plan · 1 year · Partial Upfront", group: "sp_comp", color: "#eea552" },
+    { field: "sp_1y_AU",  label: "Compute Savings Plan · 1 year · All Upfront",     group: "sp_comp", color: "#dd8929" },
+    { field: "sp_3y_NU",  label: "Compute Savings Plan · 3 years · No Upfront",     group: "sp_comp", color: "#b96d18" },
+    { field: "sp_3y_PU",  label: "Compute Savings Plan · 3 years · Partial Upfront",group: "sp_comp", color: "#92540d" },
+    { field: "sp_3y_AU",  label: "Compute Savings Plan · 3 years · All Upfront",    group: "sp_comp", color: "#673b05" },
+    { field: "spi_1y_NU", label: "EC2 Instance Savings Plan · 1 year · No Upfront",      group: "sp_inst", color: "#c9aee8" },
+    { field: "spi_1y_PU", label: "EC2 Instance Savings Plan · 1 year · Partial Upfront", group: "sp_inst", color: "#a684d4" },
+    { field: "spi_1y_AU", label: "EC2 Instance Savings Plan · 1 year · All Upfront",     group: "sp_inst", color: "#825dba" },
+    { field: "spi_3y_NU", label: "EC2 Instance Savings Plan · 3 years · No Upfront",     group: "sp_inst", color: "#603e94" },
+    { field: "spi_3y_PU", label: "EC2 Instance Savings Plan · 3 years · Partial Upfront",group: "sp_inst", color: "#43286e" },
+    { field: "spi_3y_AU", label: "EC2 Instance Savings Plan · 3 years · All Upfront",    group: "sp_inst", color: "#2a194c" },
+  ];
+
+  const GROUP_LABELS = {
+    od: "On-Demand",
+    ri_std: "Reserved · Standard",
+    ri_conv: "Reserved · Convertible",
+    sp_comp: "Compute Savings Plan",
+    sp_inst: "EC2 Instance Savings Plan",
+  };
+
+  // AWS region code -> human-readable physical location (from the
+  // /aws/service/global-infrastructure SSM parameters). Shown in the
+  // compare-regions tooltip so a region code maps to a place.
+  const REGION_LOCATIONS = {
+    "us-east-1": "US East (N. Virginia)",
+    "us-east-2": "US East (Ohio)",
+    "us-west-1": "US West (N. California)",
+    "us-west-2": "US West (Oregon)",
+    "ca-central-1": "Canada (Central)",
+    "ca-west-1": "Canada West (Calgary)",
+    "sa-east-1": "South America (São Paulo)",
+    "mx-central-1": "Mexico (Central)",
+    "eu-west-1": "Europe (Ireland)",
+    "eu-west-2": "Europe (London)",
+    "eu-west-3": "Europe (Paris)",
+    "eu-central-1": "Europe (Frankfurt)",
+    "eu-central-2": "Europe (Zurich)",
+    "eu-north-1": "Europe (Stockholm)",
+    "eu-south-1": "Europe (Milan)",
+    "eu-south-2": "Europe (Spain)",
+    "ap-south-1": "Asia Pacific (Mumbai)",
+    "ap-south-2": "Asia Pacific (Hyderabad)",
+    "ap-east-1": "Asia Pacific (Hong Kong)",
+    "ap-east-2": "Asia Pacific (Taipei)",
+    "ap-northeast-1": "Asia Pacific (Tokyo)",
+    "ap-northeast-2": "Asia Pacific (Seoul)",
+    "ap-northeast-3": "Asia Pacific (Osaka)",
+    "ap-southeast-1": "Asia Pacific (Singapore)",
+    "ap-southeast-2": "Asia Pacific (Sydney)",
+    "ap-southeast-3": "Asia Pacific (Jakarta)",
+    "ap-southeast-4": "Asia Pacific (Melbourne)",
+    "ap-southeast-5": "Asia Pacific (Malaysia)",
+    "ap-southeast-6": "Asia Pacific (New Zealand)",
+    "ap-southeast-7": "Asia Pacific (Thailand)",
+    "me-south-1": "Middle East (Bahrain)",
+    "me-central-1": "Middle East (UAE)",
+    "il-central-1": "Israel (Tel Aviv)",
+    "af-south-1": "Africa (Cape Town)",
+  };
+
+  // Continent/geographic grouping derived from the region-code prefix, used to
+  // tint the compare-regions chart so bars from the same continent share a
+  // light background band.
+  function continentOf(code) {
+    const p = code.split("-")[0];
+    switch (p) {
+      case "us": return "United States";
+      case "ca": return "Canada";
+      case "mx": return "Mexico";
+      case "sa": return "South America";
+      case "eu": return "Europe";
+      case "ap": return "Asia Pacific";
+      case "me": return "Middle East";
+      case "il": return "Middle East";
+      case "af": return "Africa";
+      default:   return "Other";
+    }
+  }
+
+  // Light, low-saturation band colors so the bars stay readable on top.
+  const CONTINENT_COLORS = {
+    "United States": "rgba(56, 135, 190, 0.10)",
+    "Canada":        "rgba(120, 80, 200, 0.10)",
+    "Mexico":        "rgba(220, 140, 40, 0.10)",
+    "South America": "rgba(40, 170, 110, 0.12)",
+    "Europe":        "rgba(225, 90, 90, 0.10)",
+    "Asia Pacific":  "rgba(210, 180, 40, 0.14)",
+    "Middle East":   "rgba(150, 120, 80, 0.14)",
+    "Africa":        "rgba(90, 170, 90, 0.12)",
+    "Other":         "rgba(140, 140, 140, 0.10)",
+  };
+
+  // Short labels drawn over each continent band.
+  const CONTINENT_INITIALS = {
+    "United States": "US",
+    "Canada":        "CA",
+    "Mexico":        "MX",
+    "South America": "SA",
+    "Europe":        "EU",
+    "Asia Pacific":  "AP",
+    "Middle East":   "ME",
+    "Africa":        "AF",
+    "Other":         "",
+  };
+
+  // Chart.js plugin that fills a colored band behind each x-axis category based
+  // on its region's continent, drawn before the bars so they remain crisp. The
+  // continent's initials are written once across each run of adjacent regions
+  // that share a continent (bars are price-sorted, so a continent may appear in
+  // several separate runs).
+  const continentBandPlugin = {
+    id: "continentBands",
+    // Fill the per-region background bands BEFORE the bars are drawn.
+    beforeDatasetsDraw(chart, _args, opts) {
+      const codes = opts && opts.codes;
+      if (!codes || !codes.length) return;
+      const { ctx, chartArea, scales } = chart;
+      const x = scales.x;
+      const bandW = chartArea.width / codes.length;
+      ctx.save();
+      codes.forEach((code, i) => {
+        const color = CONTINENT_COLORS[continentOf(code)];
+        if (!color) return;
+        const center = x.getPixelForValue(i);
+        ctx.fillStyle = color;
+        ctx.fillRect(center - bandW / 2, chartArea.top, bandW, chartArea.height);
+      });
+      ctx.restore();
+    },
+    // Draw the continent initials AFTER the bars so a very tall bar (e.g. an
+    // expensive region like sa-east-1) can never hide the "SA" label. A
+    // translucent pill keeps the text legible whether it sits over a bar or
+    // over empty plot. Labels are centered across each contiguous run of
+    // same-continent regions.
+    afterDatasetsDraw(chart, _args, opts) {
+      const codes = opts && opts.codes;
+      if (!codes || !codes.length) return;
+      const { ctx, chartArea, scales } = chart;
+      const x = scales.x;
+      const bandW = chartArea.width / codes.length;
+      ctx.save();
+      ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const ty = chartArea.top + 4;
+      let runStart = 0;
+      for (let i = 1; i <= codes.length; i++) {
+        const sameAsPrev = i < codes.length &&
+          continentOf(codes[i]) === continentOf(codes[runStart]);
+        if (sameAsPrev) continue;
+        const initials = CONTINENT_INITIALS[continentOf(codes[runStart])];
+        if (initials) {
+          const left = x.getPixelForValue(runStart) - bandW / 2;
+          const right = x.getPixelForValue(i - 1) + bandW / 2;
+          const cx = (left + right) / 2;
+          const tw = ctx.measureText(initials).width;
+          const padX = 4, padY = 2, h = 11;
+          const bx = cx - tw / 2 - padX, bw = tw + padX * 2;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(bx, ty - padY, bw, h + padY * 2, 3);
+            ctx.fill();
+          } else {
+            ctx.fillRect(bx, ty - padY, bw, h + padY * 2);
+          }
+          ctx.fillStyle = "rgba(40, 40, 40, 0.9)";
+          ctx.fillText(initials, cx, ty);
+        }
+        runStart = i;
+      }
+      ctx.restore();
+    },
+  };
+
+  const regionSelect = document.getElementById("region");
+  const statusEl = document.getElementById("status");
+  const generatedEl = document.getElementById("generated");
+  const familyFilterEl = document.getElementById("familyFilter");
+  const vcpuFilterEl = document.getElementById("vcpuFilter");
+  const ramFilterEl = document.getElementById("ramFilter");
+  const yearFilterEl = document.getElementById("yearFilter");
+  const coremarkFilterEl = document.getElementById("coremarkFilter");
+
+  const modalEl = document.getElementById("detailModal");
+  const modalTitleEl = document.getElementById("modalTitle");
+  const modalMetaEl = document.getElementById("modalMeta");
+  const modalLegendEl = document.getElementById("modalLegend");
+  const modalCanvas = document.getElementById("modalChart");
+  const togglePUEl = document.getElementById("togglePU");
+  const toggleAUEl = document.getElementById("toggleAU");
+  const toggle1yEl = document.getElementById("toggle1y");
+  const toggle3yEl = document.getElementById("toggle3y");
+  const toggleFlexibleEl = document.getElementById("toggleFlexible");
+  const toggleStandardEl = document.getElementById("toggleStandard");
+  const optionsViewEl = document.getElementById("optionsView");
+  const optionsChartWrapEl = document.getElementById("optionsChartWrap");
+  const optionsTableEl = document.getElementById("optionsTable");
+  const optionsTableToolsEl = document.getElementById("optionsTableTools");
+  const optionsToolsHintEl = document.getElementById("optionsToolsHint");
+  const optionsFilterBtnEl = document.getElementById("optionsFilterBtn");
+  const optionsShowAllBtnEl = document.getElementById("optionsShowAllBtn");
+  const genCanvas = document.getElementById("genChart");
+  const genCaptionEl = document.getElementById("genCaption");
+  const genFamiliesEl = document.getElementById("genFamilies");
+  const regionCanvas = document.getElementById("regionChart");
+  const regionCaptionEl = document.getElementById("regionCaption");
+  const coremarkCanvas = document.getElementById("coremarkChart");
+  const coremarkCaptionEl = document.getElementById("coremarkCaption");
+  const coremarkTypeEl = document.getElementById("coremarkType");
+  const coremarkScopeEl = document.getElementById("coremarkScope");
+  const coremarkFamiliesEl = document.getElementById("coremarkFamilies");
+  const coremarkTableEl = document.getElementById("coremarkTable");
+  const coremarkChartWrap = document.getElementById("coremarkChartWrap");
+  const copyToastEl = document.getElementById("copyToast");
+  const tabButtons = document.querySelectorAll(".modal-tab");
+  const tabPanes = document.querySelectorAll(".modal-pane");
+
+  let dataTable = null;
+  let allRows = [];
+  let chartInstance = null;
+  let genChartInstance = null;
+  let regionChartInstance = null;
+  let coremarkChartInstance = null;
+  // CoreMark tab view state: chart type, and families the user toggled off.
+  // coremarkExcluded === null means "not initialized for this instance yet"
+  // (buildCoremarkChart then defaults to excluding all variant families).
+  let coremarkChartType = "line";
+  let coremarkExcluded = null;
+  // "within"  = variants of the same base+generation (g6, g6i, g6n, g6d…)
+  // "across"  = same base family across generations (g6, g7, g8…), main-only by default
+  let coremarkScope = "within";
+  let currentModalRow = null;
+  let currentRegion = null;
+  // "All discount options": "chart" (bar graph) or "table" (same data as rows).
+  let optionsView = "chart";
+  // Table view: the set of option fields the user has selected by clicking rows
+  // (highlighted), and whether the Filter button is narrowing the table to just
+  // those. Only affects the table, never the chart.
+  let optionsSelected = new Set();
+  let optionsFiltered = false;
+  // "All discount options" chart: include Partial Upfront / All Upfront options.
+  // Both on by default; unchecking removes those options from the graph.
+  let showPartialUpfront = true;
+  let showAllUpfront = true;
+  // Same idea for the commitment term: both on by default; unchecking removes
+  // 1-year (_1y_) or 3-year (_3y_) options from the graph.
+  let show1Year = true;
+  let show3Year = true;
+  // Discount family pairing: the flexible pair (Convertible RI + Compute SP) vs
+  // the family-locked pair (Standard RI + EC2 Instance SP). Both on by default.
+  let showFlexible = true;
+  let showStandard = true;
+  // Every region's code, captured from regions.json so the cross-region
+  // comparison knows which data files to fetch.
+  let allRegionCodes = [];
+  // Cache of fetched per-region JSON keyed by region code, so flipping to the
+  // "Compare regions" tab for several instances only downloads each file once.
+  const regionDataCache = {};
+  let excludedOptions = new Set();
+  // Dataset labels the user has hidden via the comparison chart's legend.
+  let hiddenGenDatasets = new Set();
+
+  // Short URL keys for the gen-comparison chart datasets, so a shared link
+  // can encode which series the viewer hid via legend click.
+  const DATASET_URL_KEYS = {
+    "On-Demand":           "od",
+    "Best 1-year commit":  "1y",
+    "Best 3-year commit":  "3y",
+  };
+  const DATASET_LABEL_FROM_KEY = {};
+  for (const [label, key] of Object.entries(DATASET_URL_KEYS)) {
+    DATASET_LABEL_FROM_KEY[key] = label;
+  }
+
+  // In the comparison charts (generations / regions) only On-Demand is shown
+  // by default; the two best-commit series start hidden and the viewer clicks
+  // them in the legend to reveal the 3-way comparison.
+  const DEFAULT_HIDDEN_DATASETS = ["Best 1-year commit", "Best 3-year commit"];
+
+  // Instance families to surface at the top of the default sort, in order.
+  const PRIORITY_FAMILIES = ["c6a", "m6a", "m5a"];
+
+  // ---------- URL state ----------
+  // Serialize current UI state into location.hash so the URL is shareable.
+  // Uses replaceState so we don't pollute browser history.
+  let writingUrl = false;
+  function writeURLState() {
+    if (writingUrl) return;
+    const params = new URLSearchParams();
+    if (regionSelect.value) params.set("region", regionSelect.value);
+    const f = familyFilterEl.value.trim();
+    if (f) params.set("filter", f);
+    const v = vcpuFilterEl.value.trim();
+    if (v) params.set("vcpu", v);
+    const r = ramFilterEl.value.trim();
+    if (r) params.set("ram", r);
+    const y = yearFilterEl.value.trim();
+    if (y) params.set("year", y);
+    const cm = coremarkFilterEl.value.trim();
+    if (cm) params.set("coremark", cm);
+    if (currentModalRow && modalEl.classList.contains("open")) {
+      params.set("instance", currentModalRow.type);
+      const activeTab = document.querySelector(".modal-tab.active");
+      if (activeTab && activeTab.dataset.tab !== "options") {
+        params.set("tab", activeTab.dataset.tab);
+      }
+      // Options-pane toggles — record only the ones turned off (all default on).
+      if (!showPartialUpfront) params.set("pu", "0");
+      if (!showAllUpfront) params.set("au", "0");
+      if (!show1Year) params.set("y1", "0");
+      if (!show3Year) params.set("y3", "0");
+      if (!showFlexible) params.set("flex", "0");
+      if (!showStandard) params.set("std", "0");
+      if (excludedOptions.size) {
+        params.set("exclude", Array.from(excludedOptions).join(","));
+      }
+      // Table view of the options tab: the view, the rows selected (highlighted),
+      // and whether Filter is narrowing the table to them — so a shared link
+      // reproduces exactly what's on screen.
+      if (optionsView === "table") params.set("view", "table");
+      if (optionsSelected.size) params.set("sel", Array.from(optionsSelected).join(","));
+      if (optionsFiltered) params.set("filt", "1");
+      if (hiddenGenDatasets.size) {
+        const keys = Array.from(hiddenGenDatasets)
+          .map((l) => DATASET_URL_KEYS[l])
+          .filter(Boolean);
+        if (keys.length) params.set("hide", keys.join(","));
+      }
+    }
+    const hash = params.toString();
+    const url = hash ? `#${hash}` : window.location.pathname;
+    try { history.replaceState(null, "", url); } catch (e) { /* sandboxed */ }
+  }
+
+  function readURLState() {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    return {
+      region: params.get("region"),
+      filter: params.get("filter"),
+      vcpu: params.get("vcpu"),
+      ram: params.get("ram"),
+      year: params.get("year"),
+      coremark: params.get("coremark"),
+      instance: params.get("instance"),
+      tab: params.get("tab"),
+      exclude: params.get("exclude"),
+      hide: params.get("hide"),
+      view: params.get("view"),
+      sel: params.get("sel"),
+      filt: params.get("filt"),
+      pu: params.get("pu"),
+      au: params.get("au"),
+      y1: params.get("y1"),
+      y3: params.get("y3"),
+      flex: params.get("flex"),
+      std: params.get("std"),
+    };
+  }
+
+  // Single-letter suffix codes that can appear in an instance variant (the
+  // letters after the generation digit and before the size). Labels come
+  // from the AWS naming convention reference the user provided.
+  const OPTION_LABELS = {
+    a: "AMD",
+    b: "Block storage",
+    d: "Instance store",
+    e: "Extra storage/memory",
+    g: "Graviton",
+    i: "Intel",
+    m: "Apple",
+    n: "Network",
+    q: "Qualcomm",
+    z: "High freq",
+  };
+
+  function setStatus(text, kind = "") {
+    statusEl.textContent = text;
+    statusEl.className = kind;
+  }
+
+  async function loadRegions() {
+    setStatus("Loading region index…");
+    try {
+      const res = await fetch(REGIONS_INDEX, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const regions = (data.regions || []).slice().sort((a, b) => a.code.localeCompare(b.code));
+      if (!regions.length) throw new Error("regions.json is empty — run ./build-data.sh first");
+      allRegionCodes = regions.map((r) => r.code);
+      regionSelect.innerHTML = "";
+      for (const r of regions) {
+        const opt = document.createElement("option");
+        opt.value = r.code;
+        opt.textContent = r.has_sp ? r.code : `${r.code} (no SP data)`;
+        regionSelect.appendChild(opt);
+      }
+      // Pull stored state out of the URL so a shared link reproduces the view.
+      writingUrl = true;
+      const state = readURLState();
+      if (state.filter != null) familyFilterEl.value = state.filter;
+      if (state.vcpu != null) vcpuFilterEl.value = state.vcpu;
+      if (state.ram != null) ramFilterEl.value = state.ram;
+      if (state.year != null) yearFilterEl.value = state.year;
+      if (state.coremark != null) coremarkFilterEl.value = state.coremark;
+      const urlRegion = state.region && regions.some((r) => r.code === state.region)
+        ? state.region
+        : null;
+      const pick = urlRegion
+        || (regions.some((r) => r.code === DEFAULT_REGION) ? DEFAULT_REGION : regions[0].code);
+      regionSelect.value = pick;
+      regionSelect.disabled = false;
+      writingUrl = false;
+      if (data.generated) generatedEl.textContent = ` Data generated ${data.generated}.`;
+      setStatus(`${regions.length} region(s) available.`);
+      await loadRegion();
+      // After data is loaded, apply modal state from URL (if any).
+      if (state.instance) {
+        const row = allRows.find((r) => r.type === state.instance);
+        if (row) {
+          // Restore the options-pane toggles (var + checkbox); "0" means off.
+          const applyToggle = (val, el) => { const on = val !== "0"; el.checked = on; return on; };
+          showPartialUpfront = applyToggle(state.pu, togglePUEl);
+          showAllUpfront = applyToggle(state.au, toggleAUEl);
+          show1Year = applyToggle(state.y1, toggle1yEl);
+          show3Year = applyToggle(state.y3, toggle3yEl);
+          showFlexible = applyToggle(state.flex, toggleFlexibleEl);
+          showStandard = applyToggle(state.std, toggleStandardEl);
+          if (state.exclude) {
+            excludedOptions = new Set(state.exclude.split(",").filter(Boolean));
+          }
+          // Restore the options-tab table view, selection and filter.
+          optionsView = state.view === "table" ? "table" : "chart";
+          optionsViewEl.value = optionsView;
+          optionsSelected = state.sel
+            ? new Set(state.sel.split(",").filter(Boolean))
+            : new Set();
+          optionsFiltered = state.filt === "1";
+          hiddenGenDatasets = state.hide
+            ? new Set(
+                state.hide.split(",").filter(Boolean)
+                  .map((k) => DATASET_LABEL_FROM_KEY[k]).filter(Boolean)
+              )
+            : new Set(DEFAULT_HIDDEN_DATASETS);
+          openDetail(row, { restoreExclusions: true });
+          if (state.tab === "generations" || state.tab === "regions" || state.tab === "coremark") showTab(state.tab);
+        }
+      }
+      writeURLState();
+    } catch (e) {
+      setStatus(`Failed to load regions: ${e.message}`, "error");
+      console.error(e);
+    }
+  }
+
+  // Sort key that puts the latest generation first, then family, variant, size.
+  const SIZE_NAMES = { nano: 1, micro: 2, small: 3, medium: 4, large: 5, xlarge: 6 };
+  function sizeRank(size) {
+    if (size in SIZE_NAMES) return SIZE_NAMES[size];
+    let m = size.match(/^(\d+)xlarge$/);
+    if (m) return 5 + parseInt(m[1], 10);
+    if (size === "metal") return 900;
+    m = size.match(/^metal-(\d+)xl$/);
+    if (m) return 900 + parseInt(m[1], 10);
+    return 500;
+  }
+  function instanceSortKey(type) {
+    const m = (type || "").match(/^([a-z]+)(\d+)([a-z]*)(?:\.(.+))?$/);
+    if (!m) return `9|99|${type || ""}`;
+    const family = m[1];
+    const gen = parseInt(m[2], 10) || 0;
+    const variant = m[3] || "";
+    const size = m[4] || "";
+    const fullFamily = `${family}${gen}${variant}`;
+    // Priority families pin to the top in PRIORITY_FAMILIES order; everything
+    // else falls through to the standard newest-generation-first sort.
+    const priorityIdx = PRIORITY_FAMILIES.indexOf(fullFamily);
+    const priority = priorityIdx >= 0 ? priorityIdx : PRIORITY_FAMILIES.length;
+    const genKey = (99 - gen).toString().padStart(2, "0");
+    const rank = sizeRank(size).toString().padStart(4, "0");
+    return `${priority}|${genKey}|${family}|${variant}|${rank}`;
+  }
+
+  function decorate(row) {
+    const od = row.od;
+    const pctOf = (v) => (v == null || !od ? null : (1 - v / od) * 100);
+    for (const f of PRICE_FIELDS) {
+      row[`${f}_pct`] = pctOf(row[f]);
+    }
+    return row;
+  }
+
+  function priceRender(v) {
+    if (v == null) return '<span class="empty">—</span>';
+    return `$${v.toFixed(4)}`;
+  }
+
+  function pctRender(v) {
+    if (v == null) return '<span class="pct none">—</span>';
+    let cls = "pct";
+    if (v < 20) cls += " weak";
+    else if (v >= 40 && v < 60) cls += " strong";
+    else if (v >= 60) cls += " elite";
+    return `<span class="${cls}">${v.toFixed(1)}%</span>`;
+  }
+
+  function sortValue(v) { return v == null ? "" : v; }
+
+  function buildColumns() {
+    const priceCol = (field) => ({
+      data: field, className: "num",
+      render: (d, type) => (type === "sort" || type === "type" ? sortValue(d) : priceRender(d)),
+    });
+    const pctCol = (field) => ({
+      data: field, className: "num",
+      render: (d, type) => (type === "sort" || type === "type" ? sortValue(d) : pctRender(d)),
+    });
+    return [
+      {
+        data: "type",
+        className: "instance-type",
+        render: (d, type) => (type === "sort" || type === "type" ? instanceSortKey(d) : d),
+      },
+      {
+        data: "year",
+        className: "num",
+        render: (d, type) => (type === "display" ? (d == null ? '<span class="empty">—</span>' : d) : (d == null ? "" : d)),
+      },
+      { data: "vcpu", className: "num" },
+      {
+        data: "memory", className: "num",
+        render: (d, type) => (type === "display" ? (d == null ? "" : d.toFixed(d % 1 === 0 ? 0 : 2)) : d),
+      },
+      {
+        data: "coremark", className: "num",
+        render: (d, type) => (type === "display"
+          ? (d == null ? '<span class="empty">—</span>' : Math.round(d).toLocaleString())
+          : (d == null ? "" : d)),
+      },
+      priceCol("od"),
+      priceCol("sp_1y_NU"), pctCol("sp_1y_NU_pct"),
+      priceCol("sp_1y_PU"), pctCol("sp_1y_PU_pct"),
+      priceCol("sp_1y_AU"), pctCol("sp_1y_AU_pct"),
+      priceCol("sp_3y_NU"), pctCol("sp_3y_NU_pct"),
+      priceCol("sp_3y_PU"), pctCol("sp_3y_PU_pct"),
+      priceCol("sp_3y_AU"), pctCol("sp_3y_AU_pct"),
+      priceCol("ri_1y_NU"), pctCol("ri_1y_NU_pct"),
+      priceCol("ri_1y_PU"), pctCol("ri_1y_PU_pct"),
+      priceCol("ri_1y_AU"), pctCol("ri_1y_AU_pct"),
+      priceCol("ri_3y_NU"), pctCol("ri_3y_NU_pct"),
+      priceCol("ri_3y_PU"), pctCol("ri_3y_PU_pct"),
+      priceCol("ri_3y_AU"), pctCol("ri_3y_AU_pct"),
+    ];
+  }
+
+  // Parse expressions like ">= 8", "<32", "=4", or bare "8" (defaults to >=).
+  // Returns a predicate (value -> boolean) or null when the input is empty
+  // or unparseable.
+  function parseComparison(input) {
+    const s = (input || "").trim();
+    if (!s) return null;
+    const m = s.match(/^(>=|<=|=>|=<|>|<|=)?\s*(-?\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    const op = m[1] || ">=";
+    const n = parseFloat(m[2]);
+    switch (op) {
+      case ">":  return (v) => v >  n;
+      case "<":  return (v) => v <  n;
+      case "=":  return (v) => v === n;
+      case "<=": case "=<": return (v) => v <= n;
+      case ">=": case "=>": return (v) => v >= n;
+    }
+    return null;
+  }
+
+  function applyFilters() {
+    if (!dataTable) return;
+    // Comma-separated terms, matched as OR: "t3,t4g,t8i" shows all three
+    // families. Empty terms (from a trailing comma, or while mid-typing) are
+    // dropped so the filter doesn't blank the table between keystrokes.
+    const familyTerms = familyFilterEl.value
+      .toLowerCase()
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const vcpuPred = parseComparison(vcpuFilterEl.value);
+    const ramPred = parseComparison(ramFilterEl.value);
+    const yearPred = parseComparison(yearFilterEl.value);
+    const coremarkPred = parseComparison(coremarkFilterEl.value);
+    const filtered = allRows.filter((row) => {
+      if (familyTerms.length) {
+        const t = row.type.toLowerCase();
+        if (!familyTerms.some((term) => t.includes(term))) return false;
+      }
+      if (vcpuPred && !vcpuPred(row.vcpu || 0)) return false;
+      if (ramPred && !ramPred(row.memory || 0)) return false;
+      // Year may be null for instances the timeline doesn't cover; a year
+      // filter excludes those (predicate runs against null -> false).
+      if (yearPred && !(row.year != null && yearPred(row.year))) return false;
+      // CoreMark is null for types not in the benchmark CSV; filtering by
+      // score excludes those.
+      if (coremarkPred && !(row.coremark != null && coremarkPred(row.coremark))) return false;
+      return true;
+    });
+    dataTable.clear();
+    dataTable.rows.add(filtered);
+    dataTable.draw();
+  }
+
+  function renderTable(rows) {
+    if (dataTable) {
+      dataTable.clear();
+      dataTable.rows.add(rows);
+      dataTable.draw();
+      return;
+    }
+    dataTable = new DataTable("#grid", {
+      data: rows,
+      columns: buildColumns(),
+      dom: "t",
+      paging: false,
+      info: false,
+      searching: true,
+      autoWidth: false,
+      order: [[0, "asc"]],
+      deferRender: true,
+    });
+    $("#grid tbody").on("click", "tr", function () {
+      const row = dataTable.row(this).data();
+      if (row) openDetail(row);
+    });
+    attachResizeHandles();
+  }
+
+  // Attach a drag handle to every header cell that updates the matching
+  // <col> element. With table-layout: fixed, the col element controls the
+  // entire column's width for both header and body.
+  function attachResizeHandles() {
+    const table = document.getElementById("grid");
+    const cols = table.querySelectorAll("colgroup col");
+    const headers = table.querySelectorAll("thead tr th");
+    headers.forEach((th, idx) => {
+      if (!th || th.querySelector(".col-resize-handle")) return;
+      const handle = document.createElement("div");
+      handle.className = "col-resize-handle";
+      th.appendChild(handle);
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const col = cols[idx];
+        if (!col) return;
+        handle.classList.add("dragging");
+        document.body.classList.add("col-resizing");
+        const startX = e.pageX;
+        const startWidth = th.getBoundingClientRect().width;
+        const onMove = (ev) => {
+          const w = Math.max(40, Math.round(startWidth + (ev.pageX - startX)));
+          col.style.width = w + "px";
+        };
+        const onUp = () => {
+          handle.classList.remove("dragging");
+          document.body.classList.remove("col-resizing");
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+      // Don't let a click on the handle trigger column sort.
+      handle.addEventListener("click", (e) => e.stopPropagation());
+    });
+  }
+
+  function fmtPrice(v) { return v == null ? "—" : `$${v.toFixed(4)}/hr`; }
+  function fmtPct(od, v) {
+    if (v == null || !od) return "";
+    return ` (${((1 - v / od) * 100).toFixed(1)}% off)`;
+  }
+
+  function parseInstance(t) {
+    const m = (t || "").match(/^([a-z]+?)(\d+)([a-z]*)\.(.+)$/);
+    if (!m) return null;
+    return { base: m[1], gen: parseInt(m[2], 10), variant: m[3], size: m[4] };
+  }
+
+  function bestPrice(row, suffixes) {
+    let best = null;
+    for (const s of suffixes) {
+      const v = row[s];
+      if (v == null) continue;
+      if (best == null || v < best) best = v;
+    }
+    return best;
+  }
+
+  const BEST_3Y_FIELDS = [
+    "ri_3y_NU", "ri_3y_PU", "ri_3y_AU",
+    "ric_3y_NU", "ric_3y_PU", "ric_3y_AU",
+    "sp_3y_NU", "sp_3y_PU", "sp_3y_AU",
+    "spi_3y_NU", "spi_3y_PU", "spi_3y_AU",
+  ];
+  const BEST_1Y_FIELDS = BEST_3Y_FIELDS.map((f) => f.replace("3y", "1y"));
+
+  function familyOf(parsed) {
+    return parsed ? `${parsed.base}${parsed.gen}${parsed.variant}` : "";
+  }
+
+  function buildGenChart(row) {
+    const parsed = parseInstance(row.type);
+    if (!parsed) {
+      genCaptionEl.textContent = "Can't parse this instance type for comparison.";
+      genFamiliesEl.innerHTML = "";
+      if (genChartInstance) { genChartInstance.destroy(); genChartInstance = null; }
+      return;
+    }
+    // Match peers by base family + vCPU count (the true "size class") rather
+    // than the exact size string. New generations add sizes older ones never
+    // had (e.g. m8azn.metal-12xl, .3xlarge), so a string match would leave them
+    // with no peers; comparing by vCPU pairs them with same-compute instances
+    // across all generations (metal-12xl -> all 48-vCPU m instances).
+    const sizeClass = row.vcpu != null ? { by: "vcpu", val: row.vcpu, label: `${row.vcpu} vCPU` }
+                                       : { by: "size", val: parsed.size, label: `*.${parsed.size}` };
+    const allPeers = allRows.filter((r) => {
+      const p = parseInstance(r.type);
+      if (!p || p.base !== parsed.base) return false;
+      return sizeClass.by === "vcpu" ? r.vcpu === sizeClass.val : p.size === sizeClass.val;
+    });
+    if (allPeers.length < 2) {
+      genCaptionEl.textContent = `Only one ${parsed.base}-family instance with ${sizeClass.label} available in ${currentRegion} — nothing to compare.`;
+      genFamiliesEl.innerHTML = "";
+      if (genChartInstance) { genChartInstance.destroy(); genChartInstance = null; }
+      return;
+    }
+
+    // Build the option chip strip — one chip per distinct suffix letter that
+    // appears in any peer's variant. Toggling a chip excludes families whose
+    // variant contains that letter.
+    const presentOptions = new Set();
+    allPeers.forEach((p) => {
+      const v = parseInstance(p.type)?.variant || "";
+      for (const c of v) presentOptions.add(c);
+    });
+    const optionList = Array.from(presentOptions).sort();
+    genFamiliesEl.innerHTML = "";
+    if (optionList.length === 0) {
+      const note = document.createElement("span");
+      note.style.fontSize = "12px";
+      note.style.color = "var(--muted)";
+      note.textContent = "No suffix variants in this peer set — nothing to filter.";
+      genFamiliesEl.appendChild(note);
+    }
+    optionList.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = excludedOptions.has(opt) ? "family-chip" : "family-chip active";
+      const label = OPTION_LABELS[opt] || opt;
+      btn.textContent = `${opt} · ${label}`;
+      btn.title = `Click to ${excludedOptions.has(opt) ? "include" : "exclude"} families with "${opt}" in their suffix (${label})`;
+      btn.addEventListener("click", () => {
+        if (excludedOptions.has(opt)) excludedOptions.delete(opt);
+        else excludedOptions.add(opt);
+        buildGenChart(currentModalRow);
+        writeURLState();
+      });
+      genFamiliesEl.appendChild(btn);
+    });
+
+    // Apply exclusion filter: drop any peer whose variant contains a letter
+    // the user toggled off.
+    const peers = allPeers.filter((p) => {
+      const v = parseInstance(p.type)?.variant || "";
+      for (const c of v) if (excludedOptions.has(c)) return false;
+      return true;
+    });
+    if (peers.length === 0) {
+      genCaptionEl.textContent = "All peers excluded — re-enable an option chip above to include some back.";
+      if (genChartInstance) { genChartInstance.destroy(); genChartInstance = null; }
+      return;
+    }
+    peers.sort((a, b) =>
+      (a.year || 9999) - (b.year || 9999) ||
+      (parseInstance(a.type)?.gen || 0) - (parseInstance(b.type)?.gen || 0) ||
+      a.type.localeCompare(b.type)
+    );
+
+    const labels = peers.map((p) => p.year ? `${p.type}\n${p.year}` : p.type);
+    const od = peers.map((p) => p.od);
+    const best1y = peers.map((p) => bestPrice(p, BEST_1Y_FIELDS));
+    const best3y = peers.map((p) => bestPrice(p, BEST_3Y_FIELDS));
+
+    // Update the chart in place when it already exists. Destroying and
+    // recreating would also reset any legend-click visibility toggles the
+    // user set (e.g. they hid the OD bars), which feels like the chart
+    // "resetting" itself every time a chip is toggled.
+    const applyHidden = () => {
+      genChartInstance.data.datasets.forEach((ds, i) => {
+        genChartInstance.setDatasetVisibility(i, !hiddenGenDatasets.has(ds.label));
+      });
+      genChartInstance.update();
+    };
+
+    if (genChartInstance) {
+      genChartInstance.data.labels = labels;
+      genChartInstance.data.datasets[0].data = od;
+      genChartInstance.data.datasets[1].data = best1y;
+      genChartInstance.data.datasets[2].data = best3y;
+      applyHidden();
+    } else {
+      genChartInstance = new Chart(genCanvas, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "On-Demand",          data: od,     backgroundColor: "#bcbcbc" },
+            { label: "Best 1-year commit", data: best1y, backgroundColor: "#7eb6e8" },
+            { label: "Best 3-year commit", data: best3y, backgroundColor: "#2d5e94" },
+          ],
+        },
+        options: {
+          onClick: (evt) => handleChartClick(genChartInstance, evt, true),
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: {
+              position: "top",
+              onClick: (e, legendItem, legend) => {
+                // Run Chart.js's default toggle, then capture which
+                // datasets are hidden so the URL reflects it.
+                Chart.defaults.plugins.legend.onClick.call(this, e, legendItem, legend);
+                const ci = legend.chart;
+                hiddenGenDatasets.clear();
+                ci.data.datasets.forEach((ds, i) => {
+                  if (!ci.isDatasetVisible(i)) hiddenGenDatasets.add(ds.label);
+                });
+                writeURLState();
+              },
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const v = ctx.parsed.y;
+                  if (v == null) return `${ctx.dataset.label}: —`;
+                  const baseline = ctx.chart.data.datasets[0].data[ctx.dataIndex];
+                  if (ctx.dataset.label === "On-Demand" || !baseline)
+                    return `${ctx.dataset.label}: $${v.toFixed(4)}/hr`;
+                  const pct = ((1 - v / baseline) * 100).toFixed(1);
+                  return `${ctx.dataset.label}: $${v.toFixed(4)}/hr (${pct}% off OD)`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              ticks: {
+                font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+                maxRotation: 50, minRotation: 35,
+              },
+            },
+            y: {
+              title: { display: true, text: "$ / hour" },
+              ticks: { callback: (v) => `$${v}` },
+              grid: { color: "#eee" },
+            },
+          },
+        },
+      });
+      applyHidden();
+    }
+    const excludedNote = excludedOptions.size
+      ? ` (excluding ${Array.from(excludedOptions).join(", ")})`
+      : "";
+    genCaptionEl.textContent =
+      `Comparing ${peers.length} of ${allPeers.length} ${parsed.base}-family instances with ${sizeClass.label} in ${currentRegion}, ordered by launch year${excludedNote}. Toggle a chip above to drop families whose suffix contains that letter.`;
+  }
+
+  // Fetch a single region's instance list, caching the parsed JSON so each
+  // data file is only downloaded once per session.
+  async function fetchRegionData(code) {
+    if (regionDataCache[code]) return regionDataCache[code];
+    const res = await fetch(REGION_URL(code), { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    regionDataCache[code] = data;
+    return data;
+  }
+
+  // Compare the selected instance type's pricing across every region, charting
+  // On-Demand vs. the best 1-year and best 3-year commitment in each region.
+  async function buildRegionChart(row) {
+    const type = row.type;
+    regionCaptionEl.textContent = `Loading ${type} prices across all regions…`;
+    const results = await Promise.all(allRegionCodes.map(async (code) => {
+      try {
+        const data = await fetchRegionData(code);
+        const inst = (data.instances || []).find((i) => i.type === type);
+        return inst ? { code, inst } : null;
+      } catch (e) {
+        console.error(`Failed to load ${code}:`, e);
+        return null;
+      }
+    }));
+
+    // The user may have closed the modal or opened a different instance while
+    // these fetches were in flight — bail if so.
+    if (currentModalRow !== row || !modalEl.classList.contains("open")) return;
+
+    // Availability per region (AZ IDs) for this instance type. Rendered for
+    // every region, not just the ones charted, so gaps are visible too.
+    renderRegionAvailability(type, results);
+
+    // Only chart regions that actually offer this instance type — regions
+    // without pricing for it are dropped entirely. Offered regions sort
+    // lowest-On-Demand first.
+    const offered = results.filter(Boolean);
+    if (offered.length === 0) {
+      regionCaptionEl.textContent = `${type} isn't offered in any of the ${allRegionCodes.length} regions in this dataset.`;
+      if (regionChartInstance) { regionChartInstance.destroy(); regionChartInstance = null; }
+      return;
+    }
+    offered.sort((a, b) => (a.inst.od ?? Infinity) - (b.inst.od ?? Infinity));
+
+    const labels = offered.map((e) => e.code);
+    const od = offered.map((e) => e.inst.od ?? null);
+    const best1y = offered.map((e) => bestPrice(e.inst, BEST_1Y_FIELDS));
+    const best3y = offered.map((e) => bestPrice(e.inst, BEST_3Y_FIELDS));
+
+    // Outline the currently-selected region's bars so it's easy to spot.
+    const curIdx = offered.findIndex((e) => e.code === currentRegion);
+    const borderColor = offered.map((_, i) => (i === curIdx ? "#ff9900" : "transparent"));
+    const borderWidth = offered.map((_, i) => (i === curIdx ? 2 : 0));
+
+    if (regionChartInstance) regionChartInstance.destroy();
+    regionChartInstance = new Chart(regionCanvas, {
+      type: "bar",
+      plugins: [continentBandPlugin],
+      data: {
+        labels,
+        datasets: [
+          { label: "On-Demand",          data: od,     backgroundColor: "#bcbcbc", borderColor, borderWidth },
+          { label: "Best 1-year commit", data: best1y, backgroundColor: "#7eb6e8", borderColor, borderWidth, hidden: true },
+          { label: "Best 3-year commit", data: best3y, backgroundColor: "#2d5e94", borderColor, borderWidth, hidden: true },
+        ],
+      },
+      options: {
+        onClick: (evt) => handleChartClick(regionChartInstance, evt, true),
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          continentBands: { codes: labels },
+          legend: { position: "top" },
+          tooltip: {
+            callbacks: {
+              title: (items) => {
+                const code = items[0]?.label;
+                const loc = REGION_LOCATIONS[code];
+                const cont = loc ? continentOf(code) : null;
+                const head = loc ? `${code} — ${loc}` : code;
+                return cont ? `${head} · ${cont}` : head;
+              },
+              label: (ctx) => {
+                const v = ctx.parsed.y;
+                if (v == null) return `${ctx.dataset.label}: —`;
+                // On-Demand bars: show $/hr plus how this region's OD compares
+                // (% cheaper/pricier) to the currently-selected region.
+                if (ctx.dataset.label === "On-Demand") {
+                  let s = `On-Demand: $${v.toFixed(4)}/hr`;
+                  const labels = ctx.chart.data.labels;
+                  const ci = labels.indexOf(currentRegion);
+                  const baseOD = ci >= 0 ? ctx.chart.data.datasets[0].data[ci] : null;
+                  if (baseOD && ctx.label !== currentRegion) {
+                    const pct = (v / baseOD - 1) * 100;
+                    s += ` (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs ${currentRegion})`;
+                  }
+                  return s;
+                }
+                const baseline = ctx.chart.data.datasets[0].data[ctx.dataIndex];
+                if (!baseline) return `${ctx.dataset.label}: $${v.toFixed(4)}/hr`;
+                const pct = ((1 - v / baseline) * 100).toFixed(1);
+                return `${ctx.dataset.label}: $${v.toFixed(4)}/hr (${pct}% off OD)`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: {
+              font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+              maxRotation: 50, minRotation: 35,
+            },
+          },
+          y: {
+            title: { display: true, text: "$ / hour" },
+            ticks: { callback: (v) => `$${v}` },
+            grid: { color: "#eee" },
+          },
+        },
+      },
+    });
+
+    const cheapest = offered[0];
+    const curNote = curIdx >= 0 ? ` Current region ${currentRegion} is outlined.` : "";
+    regionCaptionEl.textContent =
+      `${type} across ${offered.length} of ${allRegionCodes.length} regions that offer it, lowest On-Demand first. ` +
+      `Lowest On-Demand: ${cheapest.code} at $${(cheapest.inst.od ?? 0).toFixed(4)}/hr.${curNote}`;
+  }
+
+  // Build the per-region availability table for the modal's "Compare regions"
+  // tab. `results` is aligned with allRegionCodes (entry = {code, inst} or null
+  // when the type isn't offered / failed to load). Each inst carries `az`: the
+  // sorted AZ IDs (e.g. use1-az1) where the type is offered in that region.
+  function renderRegionAvailability(type, results) {
+    const el = document.getElementById("regionAvail");
+    if (!el) return;
+    const rows = allRegionCodes.map((code, i) => {
+      const r = results[i];
+      const inst = r && r.inst ? r.inst : null;
+      const az = inst && Array.isArray(inst.az) ? inst.az : [];
+      return { code, offered: !!inst, az };
+    });
+    // offered+AZ first (most AZs first), then offered without AZ data, then not offered.
+    rows.sort((a, b) => {
+      const ra = a.offered ? (a.az.length ? 0 : 1) : 2;
+      const rb = b.offered ? (b.az.length ? 0 : 1) : 2;
+      if (ra !== rb) return ra - rb;
+      if (a.az.length !== b.az.length) return b.az.length - a.az.length;
+      return a.code.localeCompare(b.code);
+    });
+    const offeredCount = rows.filter((r) => r.offered).length;
+    let html = `<div class="avail-head">Availability of <b>${type}</b> — offered in `
+      + `<b>${offeredCount}</b> of ${rows.length} regions, by AZ ID`
+      + ` <span style="opacity:.7">(current region highlighted)</span></div>`;
+    html += '<table class="avail-table"><thead><tr>'
+      + '<th>Region</th><th>AZ availability (AZ ID)</th></tr></thead><tbody>';
+    for (const r of rows) {
+      const loc = REGION_LOCATIONS[r.code];
+      const regCell = `<span class="avail-code">${r.code}</span>`
+        + (loc ? `<span class="avail-loc">${loc}</span>` : "");
+      let availCell;
+      if (!r.offered) availCell = '<span class="avail-no">— not offered</span>';
+      else if (!r.az.length) availCell = '<span class="avail-na">offered · AZ data unavailable</span>';
+      else availCell = `<span class="azcount">${r.az.length} AZ${r.az.length > 1 ? "s" : ""}</span>`
+        + '<span class="azwrap">'
+        + r.az.map((z) => `<span class="azchip">${z}</span>`).join("")
+        + '</span>';
+      const cls = r.code === currentRegion ? ' class="avail-cur"' : "";
+      html += `<tr${cls}><td>${regCell}</td><td>${availCell}</td></tr>`;
+    }
+    html += "</tbody></table>";
+    el.innerHTML = html;
+  }
+
+  // Distinct-ish color for the Nth family line (golden-angle hue spacing).
+  function familyColor(i) {
+    return `hsl(${(i * 137.508) % 360}, 62%, 45%)`;
+  }
+
+  // Heatmap cell color: t in [0,1] -> light (low) to dark blue (high).
+  function coremarkHeatColor(t) {
+    return `hsl(207, 72%, ${92 - 52 * t}%)`;
+  }
+
+  // Render the family chip strip + Clear-all / Main-only action buttons.
+  function renderCoremarkChips(allFamilies, famVariant, curFamily) {
+    coremarkFamiliesEl.innerHTML = "";
+    allFamilies.forEach((fam) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = coremarkExcluded.has(fam) ? "family-chip" : "family-chip active";
+      btn.textContent = fam;
+      if (fam === curFamily) btn.style.outline = "2px solid var(--accent)";
+      btn.addEventListener("click", () => {
+        if (coremarkExcluded.has(fam)) coremarkExcluded.delete(fam);
+        else coremarkExcluded.add(fam);
+        buildCoremarkChart(currentModalRow);
+      });
+      coremarkFamiliesEl.appendChild(btn);
+    });
+    const mkAction = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "cm-action"; b.textContent = label;
+      b.addEventListener("click", () => { fn(); buildCoremarkChart(currentModalRow); });
+      coremarkFamiliesEl.appendChild(b);
+    };
+    mkAction("Clear all", () => { coremarkExcluded = new Set(allFamilies); });
+    mkAction("Main only", () => {
+      coremarkExcluded = new Set(allFamilies.filter((f) => famVariant[f] !== ""));
+    });
+  }
+
+  function renderCoremarkTable(families, sizes, byFamily, curFamily, heat) {
+    let lo = Infinity, hi = -Infinity;
+    if (heat) {
+      families.forEach((f) => sizes.forEach((s) => {
+        const v = byFamily[f][s];
+        if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      }));
+    }
+    let html = '<table class="cm-table"><thead><tr><th class="cm-fam">family \\ size</th>';
+    sizes.forEach((s) => { html += `<th>${s}</th>`; });
+    html += "</tr></thead><tbody>";
+    families.forEach((fam) => {
+      const star = fam === curFamily ? " ★" : "";
+      html += `<tr><th class="cm-fam">${fam}${star}</th>`;
+      sizes.forEach((s) => {
+        const v = byFamily[fam][s];
+        if (v == null) { html += '<td class="empty">—</td>'; return; }
+        let style = "";
+        if (heat && hi > lo) {
+          const t = (v - lo) / (hi - lo);
+          style = ` style="background:${coremarkHeatColor(t)};color:${t > 0.6 ? "#fff" : "#1a1a1a"}"`;
+        }
+        html += `<td${style}>${Math.round(v).toLocaleString()}</td>`;
+      });
+      html += "</tr>";
+    });
+    coremarkTableEl.innerHTML = html + "</tbody></table>";
+  }
+
+  function renderCoremarkCanvas(families, sizes, byFamily, curFamily, row) {
+    const horizontal = coremarkChartType === "bar";
+    const datasets = families.map((fam, i) => {
+      const isCur = fam === curFamily;
+      const color = isCur ? "#ff9900" : familyColor(i);
+      return {
+        label: fam,
+        data: sizes.map((s) => byFamily[fam][s] ?? null),
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: isCur ? 3.5 : 1.5,
+        pointRadius: isCur ? 4 : 2,
+        pointHoverRadius: 6,
+        spanGaps: true,
+        order: isCur ? 0 : 1,
+      };
+    });
+    const valueAxis = {
+      title: { display: true, text: "CoreMark score (all-core)" },
+      ticks: { callback: (v) => v.toLocaleString() },
+      grid: { color: "#eee" },
+    };
+    const sizeAxis = {
+      title: { display: true, text: "Size" },
+      ticks: { font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 }, maxRotation: 50, minRotation: 35 },
+    };
+    if (coremarkChartInstance) coremarkChartInstance.destroy();
+    coremarkChartInstance = new Chart(coremarkCanvas, {
+      type: coremarkChartType === "line" ? "line" : "bar",
+      data: { labels: sizes, datasets },
+      options: {
+        onClick: (evt) => handleChartClick(coremarkChartInstance, evt, false),
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        indexAxis: horizontal ? "y" : "x",
+        interaction: { mode: "nearest", intersect: false },
+        plugins: {
+          legend: { position: "top", labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const v = horizontal ? ctx.parsed.x : ctx.parsed.y;
+                if (v == null) return `${ctx.dataset.label}: —`;
+                const cur = row.coremark;
+                let s = `${ctx.dataset.label}.${ctx.label}: ${Math.round(v).toLocaleString()}`;
+                if (cur && v !== cur) {
+                  const pct = (v / cur - 1) * 100;
+                  s += ` (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs ${row.type})`;
+                }
+                return s;
+              },
+            },
+          },
+        },
+        scales: horizontal
+          ? { x: valueAxis, y: sizeAxis }
+          : { x: sizeAxis, y: valueAxis },
+      },
+    });
+  }
+
+  // Compare CoreMark across same-generation siblings: every instance sharing
+  // this one's generation number (e.g. c5 -> c5/c5a/c5d/m5/r5/…). By default
+  // only "main" families (no variant suffix) are shown; the chips toggle the
+  // a/d/n/… variants on. Switchable between line/column/bar/table/heatmap.
+  function buildCoremarkChart(row) {
+    const parsed = parseInstance(row.type);
+    if (!parsed) {
+      coremarkCaptionEl.textContent = "Can't parse this instance type for comparison.";
+      coremarkFamiliesEl.innerHTML = "";
+      if (coremarkChartInstance) { coremarkChartInstance.destroy(); coremarkChartInstance = null; }
+      return;
+    }
+    const gen = parsed.gen;
+    const base = parsed.base;
+    const curFamily = familyOf(parsed);
+    const scopeAcross = coremarkScope === "across";
+    const peers = allRows.filter((r) => {
+      const p = parseInstance(r.type);
+      if (!p || r.coremark == null) return false;
+      return scopeAcross
+        ? p.base === base                    // same base family, every generation
+        : p.base === base && p.gen === gen;  // same base + generation, all variants
+    });
+    if (peers.length < 2) {
+      const scopeDesc = scopeAcross
+        ? `${base}-family instances across generations`
+        : `${base}${gen} variants`;
+      coremarkCaptionEl.textContent =
+        `Not enough ${scopeDesc} with CoreMark data to compare` +
+        (row.coremark == null ? " (this instance has no CoreMark score)." : ".");
+      coremarkFamiliesEl.innerHTML = "";
+      if (coremarkChartInstance) { coremarkChartInstance.destroy(); coremarkChartInstance = null; }
+      return;
+    }
+
+    // family -> { size -> coremark }, union of sizes, and each family's variant.
+    const byFamily = {};
+    const sizeSet = new Set();
+    const famVariant = {};
+    peers.forEach((p) => {
+      const pp = parseInstance(p.type);
+      const fam = familyOf(pp);
+      (byFamily[fam] = byFamily[fam] || {})[pp.size] = p.coremark;
+      sizeSet.add(pp.size);
+      famVariant[fam] = pp.variant;
+    });
+    const sizes = Array.from(sizeSet).sort((a, b) => sizeRank(a) - sizeRank(b));
+    const allFamilies = Object.keys(byFamily).sort((a, b) =>
+      (a === curFamily ? -1 : b === curFamily ? 1 : a.localeCompare(b))
+    );
+
+    // First time for this instance: default to excluding all variant families
+    // (keep only the plain "main" ones like c5/m5/r5). The current family is
+    // always kept visible even if it has a variant.
+    if (coremarkExcluded === null) {
+      coremarkExcluded = scopeAcross
+        // Across generations: default to the "main" line of each generation
+        // (g6, g7, g8); variants (g6i, g7i…) stay toggle-able via the chips.
+        ? new Set(allFamilies.filter((f) => famVariant[f] !== "" && f !== curFamily))
+        // Within a generation: the whole point is to see the variants, so
+        // show them all (g6, g6i, g6n, g6d…) by default.
+        : new Set();
+    }
+    renderCoremarkChips(allFamilies, famVariant, curFamily);
+    const families = allFamilies.filter((f) => !coremarkExcluded.has(f));
+
+    const isTable = coremarkChartType === "table" || coremarkChartType === "heatmap";
+    coremarkChartWrap.style.display = isTable ? "none" : "";
+    coremarkTableEl.style.display = isTable ? "" : "none";
+    if (coremarkChartInstance) { coremarkChartInstance.destroy(); coremarkChartInstance = null; }
+
+    if (!families.length) {
+      coremarkTableEl.innerHTML = "";
+      coremarkCaptionEl.textContent = "No families selected — click a chip above to add one.";
+      return;
+    }
+
+    if (isTable) {
+      renderCoremarkTable(families, sizes, byFamily, curFamily, coremarkChartType === "heatmap");
+    } else {
+      renderCoremarkCanvas(families, sizes, byFamily, curFamily, row);
+    }
+
+    const hiddenCount = allFamilies.length - families.length;
+    const scopeText = scopeAcross
+      ? `the ${base} family across generations`
+      : `${base}${gen} and its variants`;
+    coremarkCaptionEl.textContent =
+      `CoreMark for ${scopeText} — ${families.length} of ${allFamilies.length} families by size, in ${currentRegion}. ` +
+      `${row.type} is highlighted.` +
+      (hiddenCount ? ` ${hiddenCount} family(ies) hidden — toggle the chips above.` : "");
+  }
+
+  function showTab(tabName) {
+    tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+    tabPanes.forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== tabName));
+    if (tabName === "generations" && currentModalRow) {
+      buildGenChart(currentModalRow);
+    }
+    if (tabName === "regions" && currentModalRow) {
+      buildRegionChart(currentModalRow);
+    }
+    if (tabName === "coremark" && currentModalRow) {
+      buildCoremarkChart(currentModalRow);
+    }
+    writeURLState();
+  }
+
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => showTab(btn.dataset.tab));
+  });
+
+  coremarkTypeEl.addEventListener("change", () => {
+    coremarkChartType = coremarkTypeEl.value;
+    if (currentModalRow) buildCoremarkChart(currentModalRow);
+  });
+
+  coremarkScopeEl.addEventListener("change", () => {
+    coremarkScope = coremarkScopeEl.value;
+    coremarkExcluded = null;   // recompute the per-scope default selection
+    if (currentModalRow) buildCoremarkChart(currentModalRow);
+  });
+
+  // Builds the "All discount options" bar chart for the current modal row.
+  // Honors the Partial Upfront / All Upfront toggles: when a toggle is off, the
+  // matching options (fields ending in _PU / _AU) are dropped from the graph.
+  // ---- click a chart point/bar -> copy a shareable summary to clipboard ----
+  const SITE_URL = "https://ec2data.doit.com/";
+  let copyToastTimer = null;
+
+  function showCopyToast(msg) {
+    copyToastEl.textContent = msg;
+    copyToastEl.classList.add("show");
+    if (copyToastTimer) clearTimeout(copyToastTimer);
+    copyToastTimer = setTimeout(() => copyToastEl.classList.remove("show"), 2200);
+  }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    // Fallback for non-secure contexts.
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        resolve();
+      } catch (e) { reject(e); }
+    });
+  }
+
+  // Build the copy text from the clicked chart element and copy it.
+  // isPrice => value is $/hr; otherwise a raw score (CoreMark).
+  function handleChartClick(chart, evt, isPrice) {
+    const native = (evt && evt.native) ? evt.native : evt;
+    const els = chart.getElementsAtEventForMode(native, "nearest", { intersect: true }, true);
+    if (!els.length) return;
+    const { datasetIndex: dsi, index: i } = els[0];
+    const ds = chart.data.datasets[dsi];
+    const raw = ds.data[i];
+    const value = (raw && typeof raw === "object") ? (raw.y != null ? raw.y : raw.x) : raw;
+    if (value == null) return;
+
+    const pointLabel = chart.data.labels[i];
+    const seriesLabel = (chart.data.datasets.length > 1 && ds.label) ? ds.label : "";
+    const descriptor = seriesLabel ? `${seriesLabel} — ${pointLabel}` : `${pointLabel}`;
+    const valueStr = isPrice
+      ? `$${Number(value).toFixed(4)}/hr`
+      : Number(value).toLocaleString();
+
+    const inst = currentModalRow ? currentModalRow.type : "";
+    const link = SITE_URL + (window.location.hash || "");
+    const text = `${inst} — ${descriptor}: ${valueStr}\n${link}`;
+
+    copyToClipboard(text)
+      .then(() => showCopyToast(`Copied: ${inst} — ${descriptor}`))
+      .catch(() => showCopyToast("Couldn't copy to clipboard"));
+  }
+
+  function renderOptionsChart() {
+    const row = currentModalRow;
+    if (!row) return;
+    const od = row.od;
+
+    const data = CHART_OPTIONS
+      .filter((o) => {
+        if (!showPartialUpfront && o.field.endsWith("_PU")) return false;
+        if (!showAllUpfront && o.field.endsWith("_AU")) return false;
+        if (!show1Year && o.field.includes("_1y_")) return false;
+        if (!show3Year && o.field.includes("_3y_")) return false;
+        if (!showFlexible && (o.group === "ri_conv" || o.group === "sp_comp")) return false;
+        if (!showStandard && (o.group === "ri_std" || o.group === "sp_inst")) return false;
+        return true;
+      })
+      .map((o) => ({ ...o, price: row[o.field] }))
+      .filter((o) => o.price != null);
+    data.unshift({ field: "od", label: "On-Demand", group: "od", color: "#9b9b9b", price: od });
+    data.sort((a, b) => a.price - b.price);
+
+    // The legend (swatch -> purchasing option group) applies to both views.
+    const groupsSeen = new Set(data.map((o) => o.group));
+    modalLegendEl.innerHTML = Array.from(groupsSeen)
+      .map((g) => {
+        const sample = data.find((o) => o.group === g);
+        return `<div><span class="swatch" style="background:${sample.color}"></span>${GROUP_LABELS[g] || g}</div>`;
+      })
+      .join("");
+
+    const isTable = optionsView === "table";
+    optionsChartWrapEl.style.display = isTable ? "none" : "";
+    optionsTableEl.style.display = isTable ? "" : "none";
+    optionsTableToolsEl.style.display = isTable ? "" : "none";
+    if (isTable) {
+      if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+      const rows = optionsFiltered
+        ? data.filter((o) => optionsSelected.has(o.field))
+        : data;
+      renderOptionsTable(rows, od);
+      updateOptionsTools();
+      return;
+    }
+
+    const labels = data.map((o) => o.label);
+    const prices = data.map((o) => o.price);
+    const colors = data.map((o) => o.color);
+    const discounts = data.map((o) => (o.group === "od" || !od ? 0 : (1 - o.price / od) * 100));
+
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(modalCanvas, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [{
+          label: "Effective $/hr",
+          data: prices,
+          backgroundColor: colors,
+          borderWidth: 0,
+        }],
+      },
+      options: {
+        onClick: (evt) => handleChartClick(chartInstance, evt, true),
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const price = ctx.parsed.x;
+                const pct = discounts[ctx.dataIndex];
+                return pct > 0
+                  ? `$${price.toFixed(4)}/hr — ${pct.toFixed(1)}% off`
+                  : `$${price.toFixed(4)}/hr (baseline)`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            title: { display: true, text: "Effective hourly cost (USD)" },
+            ticks: { callback: (v) => `$${v}` },
+            grid: { color: "#eee" },
+          },
+          y: {
+            ticks: {
+              font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+              /* `far` pushes labels to the outer edge (left-aligned). */
+              crossAlign: "far",
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // "All discount options" as a sortable-by-price table — the same rows the bar
+  // chart draws (already filtered by the toggles and sorted cheapest-first),
+  // with the effective hourly cost and the discount vs On-Demand.
+  function renderOptionsTable(data, od) {
+    if (!data.length) {
+      optionsTableEl.innerHTML =
+        '<p class="gen-caption">No rows selected — click Show all, then pick the options you want.</p>';
+      return;
+    }
+    const row = (o, pinned) => {
+      const pct = (o.group === "od" || !od) ? 0 : (1 - o.price / od) * 100;
+      const pctCell = o.group === "od" ? "baseline" : (pct > 0 ? `${pct.toFixed(1)}%` : "—");
+      const cls = [pinned ? "od-pinned" : "", optionsSelected.has(o.field) ? "selected" : ""]
+        .filter(Boolean).join(" ");
+      return `<tr data-field="${o.field}"${cls ? ` class="${cls}"` : ""}>`
+        + `<th class="opt-name"><span class="swatch" style="background:${o.color}"></span>${o.label}</th>`
+        + `<td>${GROUP_LABELS[o.group] || o.group}</td>`
+        + `<td>${fmtPrice(o.price)}</td>`
+        + `<td>${pctCell}</td>`
+        + "</tr>";
+    };
+    // Pin On-Demand (the baseline) to the top of the body so it stays visible
+    // while the sorted discount rows scroll beneath the frozen header.
+    const odRow = data.find((o) => o.field === "od");
+    const rest = data.filter((o) => o.field !== "od");
+    const body = (odRow ? row(odRow, true) : "") + rest.map((o) => row(o, false)).join("");
+    optionsTableEl.innerHTML =
+      '<table class="cm-table opt-table"><thead><tr>'
+      + '<th class="opt-name">Purchasing option</th><th>Category</th>'
+      + '<th>Effective $/hr</th><th>% off On-Demand</th>'
+      + `</tr></thead><tbody>${body}</tbody></table>`;
+    // The pinned row sticks right below the (also-sticky) header, so its offset
+    // must equal the header's rendered height — measure it and expose it.
+    const tbl = optionsTableEl.querySelector("table");
+    const thead = tbl && tbl.querySelector("thead");
+    if (tbl && thead) tbl.style.setProperty("--thead-h", `${thead.offsetHeight}px`);
+  }
+
+  // Reflect selection/filter state in the toolbar (hint text + button states).
+  function updateOptionsTools() {
+    const n = optionsSelected.size;
+    optionsFilterBtnEl.disabled = n === 0;
+    optionsShowAllBtnEl.disabled = !optionsFiltered && n === 0;
+    optionsToolsHintEl.textContent = optionsFiltered
+      ? `Showing ${n} selected option${n === 1 ? "" : "s"}. Show all to see every option.`
+      : (n
+          ? `${n} option${n === 1 ? "" : "s"} selected — click Filter to keep only ${n === 1 ? "it" : "them"}.`
+          : "Click rows to select them, then Filter to keep only those.");
+  }
+
+  optionsViewEl.addEventListener("change", () => {
+    optionsView = optionsViewEl.value;
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  // Click a table row to toggle its selection (highlight). Delegated on the
+  // stable wrapper so it survives each table re-render.
+  optionsTableEl.addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-field]");
+    if (!tr) return;
+    const field = tr.dataset.field;
+    if (optionsSelected.has(field)) optionsSelected.delete(field);
+    else optionsSelected.add(field);
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  optionsFilterBtnEl.addEventListener("click", () => {
+    if (!optionsSelected.size) return;
+    optionsFiltered = true;
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  optionsShowAllBtnEl.addEventListener("click", () => {
+    optionsFiltered = false;
+    optionsSelected = new Set();
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  togglePUEl.addEventListener("change", () => {
+    showPartialUpfront = togglePUEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggleAUEl.addEventListener("change", () => {
+    showAllUpfront = toggleAUEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggle1yEl.addEventListener("change", () => {
+    show1Year = toggle1yEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggle3yEl.addEventListener("change", () => {
+    show3Year = toggle3yEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggleFlexibleEl.addEventListener("change", () => {
+    showFlexible = toggleFlexibleEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggleStandardEl.addEventListener("change", () => {
+    showStandard = toggleStandardEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  function openDetail(row, opts = {}) {
+    currentModalRow = row;
+    if (!opts.restoreExclusions) {
+      excludedOptions = new Set();
+      hiddenGenDatasets = new Set(DEFAULT_HIDDEN_DATASETS);
+      coremarkChartType = "line";
+      coremarkExcluded = null;
+      coremarkTypeEl.value = "line";
+      optionsView = "chart";
+      optionsViewEl.value = "chart";
+      optionsSelected = new Set();
+      optionsFiltered = false;
+    }
+    showTab("options");
+    const od = row.od;
+    modalTitleEl.textContent = row.type;
+    const memText = row.memory == null
+      ? "—"
+      : (row.memory % 1 === 0 ? row.memory.toFixed(0) : row.memory.toFixed(2));
+    const cmText = row.coremark == null ? "—" : Math.round(row.coremark).toLocaleString();
+    modalMetaEl.innerHTML =
+      `<strong>${row.vcpu}</strong> vCPU · <strong>${memText}</strong> GiB RAM · ` +
+      `CoreMark <strong>${cmText}</strong> · ` +
+      `On-Demand <strong>${fmtPrice(od)}</strong>` +
+      (currentRegion ? ` · <strong>${currentRegion}</strong>` : "");
+
+    renderOptionsChart();
+
+    modalEl.classList.add("open");
+    modalEl.setAttribute("aria-hidden", "false");
+    writeURLState();
+  }
+
+  function closeDetail() {
+    modalEl.classList.remove("open");
+    modalEl.setAttribute("aria-hidden", "true");
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+    if (genChartInstance) { genChartInstance.destroy(); genChartInstance = null; }
+    if (regionChartInstance) { regionChartInstance.destroy(); regionChartInstance = null; }
+    if (coremarkChartInstance) { coremarkChartInstance.destroy(); coremarkChartInstance = null; }
+    currentModalRow = null;
+    writeURLState();
+  }
+
+  async function loadRegion() {
+    const region = regionSelect.value;
+    if (!region) return;
+    regionSelect.disabled = true;
+    try {
+      setStatus(`Loading ${region}…`);
+      const res = await fetch(REGION_URL(region), { cache: "no-cache" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      regionDataCache[region] = data;
+      allRows = (data.instances || []).map(decorate);
+      currentRegion = region;
+      renderTable(allRows);
+      applyFilters();
+      const spNote = data.has_sp ? "" : " (no Savings Plan data)";
+      setStatus(`Loaded ${allRows.length} instances for ${region}${spNote}.`, "success");
+    } catch (e) {
+      console.error(e);
+      setStatus(`Error: ${e.message}`, "error");
+    } finally {
+      regionSelect.disabled = false;
+    }
+  }
+
+  regionSelect.addEventListener("change", () => {
+    loadRegion();
+    writeURLState();
+  });
+  function onFilterInput() {
+    applyFilters();
+    writeURLState();
+  }
+  familyFilterEl.addEventListener("input", onFilterInput);
+  vcpuFilterEl.addEventListener("input", onFilterInput);
+  ramFilterEl.addEventListener("input", onFilterInput);
+  yearFilterEl.addEventListener("input", onFilterInput);
+  coremarkFilterEl.addEventListener("input", onFilterInput);
+  document.getElementById("modalClose").addEventListener("click", closeDetail);
+  modalEl.addEventListener("click", (e) => {
+    if (e.target.matches("[data-close]")) closeDetail();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalEl.classList.contains("open")) closeDetail();
+  });
+
+  loadRegions();
+})();
+</script>
+
+<button id="toTop" type="button" title="Back to the top of the table" aria-label="Back to the top of the table">&#8593;</button>
+<script>
+  (function () {
+    const btn = document.getElementById("toTop");
+    const scroller = document.querySelector(".table-scroll");
+    if (!btn || !scroller) return;
+    // The table now scrolls inside its own box, so watch the container's
+    // scrollTop (and the window, in case the whole page scrolls too).
+    const onScroll = () =>
+      btn.classList.toggle("visible", scroller.scrollTop > 300 || window.scrollY > 300);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    btn.addEventListener("click", () => {
+      scroller.scrollTo({ top: 0, behavior: "smooth" });
+      scroller.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  })();
+</script>
+</body>
+</html>

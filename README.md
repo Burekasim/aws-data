@@ -23,9 +23,9 @@ Merges the data model of two sibling tools (EC2Data / RDSInfo) into a single thr
 
 | Path | What |
 |------|------|
-| `index.html` | The whole front-end (vanilla JS, no deps). Three panels + Ask box. |
-| `data/ec2/<region>.json`, `data/ec2/regions.json` | EC2 pricing, generated. |
-| `data/rds/<region>.json`, `data/rds/regions.json` | RDS + Aurora + ElastiCache pricing, generated. |
+| `index.html` | Shell: service tab bar (EC2 / RDS / ElastiCache) + Ask box; embeds the apps below. |
+| `ec2/` | Embedded **EC2Data** app (`ec2/index.html` + `ec2/data/<region>.json`). EC2 pricing. |
+| `rds/` | Embedded **RDSInfo** app (`rds/index.html` + `rds/data/<region>.json`). RDS + Aurora + ElastiCache. |
 | `extract_ec2.py`, `extract_rds.py` | Pure-stdlib transformers: raw AWS pricing JSON -> compact per-region files. |
 | `terraform/` | S3 + CloudFront + ACM + Route53 + the GitHub OIDC deploy role. |
 | `.github/workflows/update-and-deploy.yml` | Weekly pricing refresh + deploy. |

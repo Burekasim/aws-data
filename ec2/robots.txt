@@ -1,0 +1,89 @@
+# EC2Data by DoiT.com — https://d3c2pmgdjt57er.cloudfront.net
+#
+# Legitimate crawlers are welcome: search engines and AI / LLM / MCP agents
+# may access the entire site (the per-region JSON under /data/ is the useful
+# payload for agents).
+#
+# Please be polite: no more than ~60 requests per minute — i.e. 1 request per
+# second. Crawlers that honor Crawl-delay should use a 1-second interval.
+# (Crawl-delay is advisory; hard enforcement is done at the CDN/WAF layer.)
+
+# ---- Default: everyone allowed, 1 req/sec ----
+User-agent: *
+Allow: /
+Crawl-delay: 1
+
+# ---- Explicitly welcomed search engines ----
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+User-agent: DuckDuckBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Applebot
+Allow: /
+Crawl-delay: 1
+
+# ---- Explicitly welcomed AI / LLM / agent (MCP) crawlers ----
+User-agent: GPTBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: OAI-SearchBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: ChatGPT-User
+Allow: /
+Crawl-delay: 1
+
+User-agent: ClaudeBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Claude-Web
+Allow: /
+Crawl-delay: 1
+
+User-agent: Claude-SearchBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: anthropic-ai
+Allow: /
+Crawl-delay: 1
+
+User-agent: PerplexityBot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Perplexity-User
+Allow: /
+Crawl-delay: 1
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Meta-ExternalAgent
+Allow: /
+Crawl-delay: 1
+
+User-agent: cohere-ai
+Allow: /
+Crawl-delay: 1
+
+User-agent: CCBot
+Allow: /
+Crawl-delay: 1

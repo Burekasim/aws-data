@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<title>RDSInfo by DoiT.com</title>
+<meta name="description" content="Compare Amazon RDS and Aurora pricing and hardware across every engine, instance family, deployment option and purchase option — On-Demand, Reserved Instances and Database Savings Plans — with CoreMark scores, network and EBS throughput, and an Aurora I/O-Optimized break-even calculator.">
+<link rel="icon" type="image/png" href="assets/cloud-intelligence.png">
+<link rel="apple-touch-icon" href="assets/cloud-intelligence.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RDSInfo by DoiT.com">
+<meta property="og:title" content="RDSInfo by DoiT.com">
+<meta property="og:description" content="Every RDS, Aurora and ElastiCache engine, family, deployment and purchase option in one table — including Aurora Standard vs I/O-Optimized and Database Savings Plans.">
+<!-- og:url and an absolute og:image/twitter:image need this site's real domain —
+     deploy/bootstrap.sh still provisions a bare CloudFront hostname (no custom
+     domain, unlike ec2data.doit.com for the sibling savio project) and robots.txt/
+     the robots meta tag above are still deliberately set to block crawlers, so
+     there's no live URL to put here yet. Fill in both once that's decided;
+     the dimensions below are already correct either way (verified against the
+     actual og-image.png, 1200x630). -->
+<meta property="og:image" content="assets/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RDSInfo by DoiT.com">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RDSInfo by DoiT.com">
+<meta name="twitter:description" content="Every RDS, Aurora and ElastiCache engine, family, deployment and purchase option in one table.">
+<meta name="twitter:image" content="assets/og-image.png">
+<link rel="preconnect" href="https://cdn.datatables.net" crossorigin>
+<link rel="preconnect" href="https://code.jquery.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.dataTables.min.css">
+<style>
+  :root {
+    --bg: #fafafa;
+    --fg: #1a1a1a;
+    --muted: #6b6b6b;
+    --border: #e3e3e3;
+    --card: #ffffff;
+    --accent: #ff9900;
+    --accent-dark: #e08600;
+    --pos: #117a3d;
+    --pos-bg: #e7f6ec;
+    --arm: #2d7d6f;
+    --arm-bg: #e3f4f0;
+    --intel: #2b5c93;
+    --intel-bg: #e8f0f9;
+    --amd: #a03c3c;
+    --amd-bg: #fbeaea;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 20px 24px;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 14px;
+    /* Full-height column so the table panel is the ONLY vertical scroller. */
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header, .card, footer { flex: 0 0 auto; }
+  header { margin-bottom: 12px; }
+  h1 { margin: 0 0 4px 0; font-size: 24px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
+  h1 .by { font-weight: 400; opacity: .7; }
+  h1 .doit-icon { height: 0.9em; width: auto; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .about {
+    margin-top: 10px;
+    padding: 12px 16px;
+    background: #fff7ec;
+    border: 1px solid var(--accent);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    color: #4a3a1a;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .about strong { color: var(--accent-dark); }
+  .about .about-lead { font-weight: 700; font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  label { font-weight: 600; }
+  select, button, input {
+    padding: 7px 10px;
+    font-size: 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: white;
+    font-family: inherit;
+  }
+  select { min-width: 190px; }
+  #status { color: var(--muted); font-size: 13px; margin-left: 4px; flex-grow: 1; }
+  #status.error { color: #c0392b; }
+  #status.success { color: var(--pos); }
+  .filters {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .filters label { font-weight: normal; font-size: 13px; }
+  .filters input[type="text"] { padding: 5px 9px; font-size: 13px; width: 110px; }
+  .filters input.wide { width: 170px; }
+  /* Segmented control used for the arch filter and the Aurora storage mode. */
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    border: none; border-radius: 0; background: #fff; color: var(--muted);
+    font-size: 12px; font-weight: 600; padding: 6px 11px; cursor: pointer;
+    border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .seg button:hover:not(.active) { background: #fff4e0; color: #6e4a00; }
+  .hint { color: var(--muted); font-size: 11px; }
+
+  .svc-tabs { display: flex; gap: 4px; margin-bottom: -1px; }
+  .svc-tab {
+    background: #efefef; border: 1px solid var(--border); border-bottom: none;
+    border-radius: 8px 8px 0 0; padding: 9px 20px; cursor: pointer;
+    font-size: 14px; font-weight: 600; color: var(--muted); font-family: inherit;
+  }
+  .svc-tab.active { background: var(--card); color: var(--fg); box-shadow: inset 0 3px 0 var(--accent); }
+  .svc-tab:hover:not(.active) { background: #f7f7f7; color: var(--fg); }
+  .svc-tabs + .card { border-radius: 0 8px 8px 8px; }
+
+  .table-scroll {
+    overflow: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+  }
+  /* DataTables 2.x wraps the table in nested flex "layout" rows/cells; that
+     flex context defeats the sticky <thead>. Flatten them to plain blocks. */
+  .table-scroll .dt-container,
+  .table-scroll .dt-layout-row,
+  .table-scroll .dt-layout-cell { display: block !important; margin: 0 !important; width: 100%; }
+  table.dataTable { font-size: 12px; border-collapse: separate !important; border-spacing: 0; }
+  table.dataTable thead th {
+    white-space: nowrap;
+    background: #ececec;
+    border-bottom: 2px solid var(--border) !important;
+    padding: 8px 22px !important;
+    font-weight: 600;
+    box-sizing: border-box;
+    /* Real sticky header (same table → columns can never misalign) that also
+       tracks horizontal scroll. !important is required: DataTables forces
+       position:relative on every sortable header cell. */
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 3;
+  }
+  /* Second header row: groups the repeated $/% pairs under one purchase option. */
+  table.dataTable thead tr.grouprow th {
+    top: 0 !important;
+    background: #e0e0e0;
+    /* Left-aligned: these spans are often wider than the viewport, and a
+       centred label would sit off-screen while the group is being read. */
+    text-align: left !important;
+    padding: 5px 12px !important;
+    font-size: 11px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #4a4a4a;
+    border-bottom: 1px solid #d0d0d0 !important;
+    z-index: 4;
+    cursor: default;
+  }
+  /* DataTables attaches its sort UI to every thead cell; the group row spans
+     many columns, so its carets are meaningless. Hide them and ignore clicks. */
+  table.dataTable thead tr.grouprow th::before,
+  table.dataTable thead tr.grouprow th::after { display: none !important; }
+  table.dataTable thead tr.grouprow th { pointer-events: none; }
+  table.dataTable thead tr.colrow th { top: 26px !important; }
+  table.dataTable tbody td { padding: 5px 10px; border-bottom: 1px solid #f0f0f0; }
+  table.dataTable thead th, table.dataTable tbody td { border-right: 1px solid #ececec; }
+  table.dataTable thead th:last-child, table.dataTable tbody td:last-child { border-right: none; }
+  /* Freeze the first column during horizontal scroll. The header corner cell
+     is sticky on BOTH axes. */
+  .table-scroll table.dataTable thead th:first-child,
+  .table-scroll table.dataTable tbody td:first-child {
+    position: sticky; left: 0; border-right: 2px solid #d9d9d9;
+  }
+  .table-scroll table.dataTable tbody td:first-child { background: #fff; z-index: 2; }
+  .table-scroll table.dataTable thead th:first-child { background: #ececec; z-index: 5; }
+  .table-scroll table.dataTable thead tr.grouprow th:first-child { background: #e0e0e0; z-index: 6; }
+  table.dataTable tbody tr:hover { background: #fafcff !important; }
+  table.dataTable thead th, table.dataTable tbody td { text-align: center !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  .instance-type {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    white-space: nowrap;   /* the chevron must never wrap onto a second line */
+  }
+  td.instance-type::after {
+    content: ""; display: inline-block; width: 11px; height: 11px;
+    margin-left: 6px; vertical-align: -1px; background-color: #c4c4c4;
+    transition: background-color .15s ease, transform .15s ease;
+    -webkit-mask: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 6 15 12 9 18'/%3E%3C/svg%3E");
+    mask: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 6 15 12 9 18'/%3E%3C/svg%3E");
+  }
+  table.dataTable tbody tr:hover td.instance-type { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
+  table.dataTable tbody tr:hover td.instance-type::after { background-color: var(--accent); transform: translateX(2px); }
+  #grid tbody tr { cursor: pointer; }
+
+  .pct {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    background: var(--pos-bg); color: var(--pos); font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .pct.weak { background: #fff3e0; color: #9a5b00; }
+  .pct.none { background: transparent; color: var(--muted); padding: 0; font-weight: normal; }
+  .pct.strong { background: #c8ecd4; color: #0a5024; }
+  .pct.elite { background: #9bdcb1; color: #053816; }
+  .pct.bad { background: #fde2e2; color: #a02020; }
+  .empty { color: #cbcbcb; }
+  /* Marks a price derived rather than published — Aurora I/O-Optimized
+     commitment rates, which AWS only publishes against the standard SKU. */
+  .derived { position: relative; }
+  .derived::after { content: "*"; color: var(--accent-dark); font-weight: 700; margin-left: 1px; }
+
+  .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .chip.arm { background: var(--arm-bg); color: var(--arm); }
+  .chip.intel { background: var(--intel-bg); color: var(--intel); }
+  .chip.amd { background: var(--amd-bg); color: var(--amd); }
+  .chip.other { background: #eee; color: var(--muted); }
+  .chip.burst-cpu { background: #fff1d6; color: #8a5a00; font-weight: 600; }
+  .burst { color: var(--muted); font-size: 10px; margin-left: 2px; }
+  .upto { color: var(--muted); font-size: 10px; }
+  /* "Up to 12.5 Gbps" must not wrap — a two-line cell makes the whole row
+     taller and the grid ragged. */
+  td.net { white-space: nowrap; }
+
+  .legend { display: flex; gap: 8px; font-size: 11px; align-items: center; color: var(--muted); }
+  .legend .pct { font-size: 10px; }
+  footer { margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center; }
+  footer a { color: var(--muted); text-decoration: underline; }
+  footer .row { margin-top: 5px; }
+  footer .pricing-links a { margin: 0 6px; }
+  footer .built-by { margin-top: 8px; font-style: italic; }
+
+  .modal { position: fixed; inset: 0; z-index: 1000; display: none; }
+  .modal.open { display: block; }
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(15, 15, 25, 0.55); }
+  .modal-card {
+    position: relative; background: var(--card); max-width: 1040px;
+    margin: 3vh auto; padding: 22px 26px 26px; border-radius: 12px;
+    max-height: 94vh; overflow: auto; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  }
+  .modal-close {
+    position: absolute; top: 12px; right: 16px; border: none; background: transparent;
+    font-size: 24px; line-height: 1; cursor: pointer; color: var(--muted);
+  }
+  .modal-close:hover { color: var(--fg); }
+  .modal-header h2 { margin: 0 0 4px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 21px; }
+  .modal-header .meta { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+  .modal-header .meta strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .modal-header .meta2 { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .chart-wrap { position: relative; height: 500px; margin-bottom: 14px; }
+  .chart-wrap.short { height: 380px; }
+  .modal-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+  .modal-tab {
+    background: none; border: none; padding: 9px 13px; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: inherit;
+  }
+  .modal-tab.active { color: var(--fg); border-bottom-color: var(--accent); }
+  .modal-tab:hover:not(.active):not(:disabled) { color: var(--fg); }
+  .modal-tab:disabled { opacity: .35; cursor: not-allowed; }
+  .modal-pane.hidden { display: none; }
+  .gen-caption { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
+  .pane-controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .pane-controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; font-weight: 600; }
+  .pane-controls select { min-width: 150px; padding: 5px 9px; font-size: 13px; }
+  .legend-rows {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 5px 16px; font-size: 12px; color: var(--muted);
+  }
+  .legend-rows .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+
+  /* Aurora I/O break-even calculator */
+  .calc { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+  .calc .field { display: flex; flex-direction: column; gap: 4px; }
+  .calc .field span { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .calc input { width: 150px; font-variant-numeric: tabular-nums; }
+  .verdict {
+    padding: 12px 16px; border-radius: 8px; font-size: 14px; line-height: 1.5;
+    margin-bottom: 14px; border: 1px solid var(--border); background: #f7f9fc;
+  }
+  .verdict.io { background: #eef7f4; border-color: #9fcdc0; }
+  .verdict.std { background: #fff7ec; border-color: #e8c38a; }
+  .verdict b { font-variant-numeric: tabular-nums; }
+  table.mini { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
+  table.mini th, table.mini td { border: 1px solid var(--border); padding: 6px 12px; text-align: right; white-space: nowrap; }
+  table.mini th { background: #f2f2f2; font-weight: 600; }
+  table.mini th:first-child, table.mini td:first-child { text-align: left; }
+  table.mini tr.total td, table.mini tr.total th { font-weight: 700; background: #fafafa; }
+  table.mini td.win { background: var(--pos-bg); color: var(--pos); font-weight: 700; }
+
+  #toTop {
+    position: fixed; right: 24px; bottom: 24px; width: 46px; height: 46px;
+    border-radius: 50%; border: none; background: var(--accent); color: #fff;
+    font-size: 22px; line-height: 1; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+    opacity: 0; visibility: hidden; transform: translateY(8px);
+    transition: opacity .2s ease, transform .2s ease, visibility .2s ease; z-index: 50;
+  }
+  #toTop.visible { opacity: 1; visibility: visible; transform: translateY(0); }
+  #toTop:hover { background: var(--accent-dark); }
+  .chart-wrap canvas { cursor: pointer; }
+  .copy-toast {
+    position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%) translateY(12px);
+    background: #12203a; color: #fff; padding: 10px 16px; border-radius: 10px;
+    font-size: 13px; line-height: 1.35; box-shadow: 0 8px 28px rgba(0,0,0,.35);
+    opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease;
+    z-index: 1000; max-width: 90vw; text-align: center;
+  }
+  .copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>RDSInfo <span class="by">by</span> <img class="doit-icon" src="assets/cloud-intelligence.png" alt="DoiT"> <span class="by">DoiT.com</span></h1>
+  <div class="sub">Every Amazon RDS, Aurora and ElastiCache engine, instance family, deployment option and purchase option in one table.</div>
+  <div class="about" id="aboutCache" style="display:none">
+    <strong>ElastiCache:</strong> <span class="about-lead">Click any node type</span> to compare purchase options, engines, generations and regions.
+    Rates are <strong>per node</strong> &mdash; a cluster bills this once per node, and there is no separate Multi-AZ price.
+    <strong>Valkey is a flat 20% cheaper than Redis</strong> on identical hardware, ~32% cheaper on Serverless (ECPU and cached data),
+    and is the <strong>only ElastiCache engine Database Savings Plans cover</strong> &mdash; Redis and Memcached are Reserved-only.
+    RAM shown is <strong>usable cache memory</strong>, which is less than the underlying instance's (cache.r7g.large is 13.07 GiB, not 16).
+  </div>
+  <div class="about" id="aboutRds">
+    <strong>About RDSInfo by DoiT.com:</strong> <span class="about-lead">Click any instance type</span> to compare purchase options, engines and their license costs, deployment topologies, generations, and regions. Pick an engine and deployment above; the table then shows every instance family with its price, CPU benchmark, network and EBS throughput. Graviton (ARM) instances are usually 10–20% cheaper than the equivalent Intel ones at similar or better performance &mdash; use the <strong>Arch</strong> filter to compare them directly. For Aurora, the <strong>Std vs I/O-Optimized</strong> tab works out which storage mode is cheaper at your actual I/O volume. Note that <strong>Database Savings Plans only cover current-generation families</strong> (m7/r7 and newer) &mdash; on older families a Reserved Instance is the only commitment available. Instances marked <span class="chip burst-cpu">burst</span> are CPU-burstable: they top the price-performance rankings but bill CPU credits on sustained load, so they are not directly comparable with dedicated instances.
+  </div>
+</header>
+
+<div class="svc-tabs" id="svcTabs" role="tablist">
+  <button type="button" class="svc-tab active" data-svc="rds" role="tab">RDS &amp; Aurora</button>
+  <button type="button" class="svc-tab" data-svc="cache" role="tab">ElastiCache</button>
+</div>
+
+<div class="card">
+  <div class="controls">
+    <label for="region">Region</label>
+    <select id="region" disabled><option>Loading…</option></select>
+    <label for="product">Engine</label>
+    <select id="product" disabled><option>—</option></select>
+    <label for="deployment" id="deploymentLabel">Deployment</label>
+    <select id="deployment" disabled><option>—</option></select>
+    <span id="cacheNote" class="hint" style="display:none">Per-node rate &mdash; a cluster bills this once per node.</span>
+    <span id="storageWrap" style="display:none">
+      <label>Aurora storage</label>
+      <span class="seg" id="storageSeg">
+        <button type="button" data-storage="std" class="active">Standard</button>
+        <button type="button" data-storage="io">I/O-Optimized</button>
+      </span>
+    </span>
+    <span id="status">Initializing…</span>
+  </div>
+  <div class="filters">
+    <label>Instance <input type="text" id="familyFilter" class="wide" placeholder="e.g. r7g, m6i.large, r8"></label>
+    <label>vCPU <input type="text" id="vcpuFilter" placeholder="&gt;= 8"></label>
+    <label>RAM <input type="text" id="ramFilter" placeholder="&gt;= 32"></label>
+    <label>CoreMark <input type="text" id="coremarkFilter" placeholder="&gt;= 50000"></label>
+    <label>Net Gbps <input type="text" id="netFilter" placeholder="&gt;= 10"></label>
+    <label>Arch
+      <span class="seg" id="archSeg">
+        <button type="button" data-arch="" class="active">All</button>
+        <button type="button" data-arch="arm64">ARM</button>
+        <button type="button" data-arch="Intel">Intel</button>
+        <button type="button" data-arch="AMD">AMD</button>
+      </span>
+    </label>
+    <label><input type="checkbox" id="currentOnly"> Current gen only</label>
+    <label><input type="checkbox" id="showEbs"> EBS throughput</label>
+    <span class="legend">
+      Discount:
+      <span class="pct bad">worse</span>
+      <span class="pct weak">&lt;20%</span>
+      <span class="pct">20–40%</span>
+      <span class="pct strong">40–60%</span>
+      <span class="pct elite">&gt;60%</span>
+    </span>
+  </div>
+</div>
+
+<div class="table-scroll">
+<table id="grid" class="display compact">
+  <thead><!-- built by JS: columns are toggled at runtime --></thead>
+  <tbody></tbody>
+</table>
+</div>
+
+<footer>
+  <div>
+    Prices pulled offline from the <code>aws pricing</code> API. NU = No Upfront · PU = Partial Upfront · AU = All Upfront.
+    Reserved Instance rates are effective hourly (upfront amortized over the term). Aurora I/O-Optimized commitment rates marked
+    <span class="derived"></span> are derived from the Standard-storage rate at that row's own On-Demand ratio — AWS publishes
+    commitment rates only against the Standard SKU.
+    <b>These are instance-hour rates only.</b> Storage, provisioned IOPS, backup, snapshots, data transfer, Performance Insights,
+    RDS Proxy and (on old engine versions) Extended Support are charged on top and are <b>not</b> included — on a real RDS bill
+    storage alone is often 20–40% of the total. The Aurora tab is the one place storage and I/O are added in.
+    <span class="derived"></span> marks a derived figure: Aurora I/O-Optimized commitment rates, and the vCPU/CoreMark of SQL Server rows &mdash;
+    RDS runs SQL Server with multithreading disabled because it is licensed per core, so AWS provisions half the vCPUs and the
+    all-core CoreMark is scaled to match.
+    <span id="generated"></span>
+  </div>
+  <div class="row pricing-links">
+    AWS pricing references:
+    <a href="https://aws.amazon.com/rds/pricing/" target="_blank" rel="noopener noreferrer">RDS</a>·
+    <a href="https://aws.amazon.com/rds/aurora/pricing/" target="_blank" rel="noopener noreferrer">Aurora</a>·
+    <a href="https://aws.amazon.com/rds/reserved-instances/" target="_blank" rel="noopener noreferrer">Reserved Instances</a>·
+    <a href="https://aws.amazon.com/savingsplans/database-pricing/" target="_blank" rel="noopener noreferrer">Database Savings Plans</a>
+  </div>
+  <div class="row pricing-links">
+    Hardware facts: <code>ec2 describe-instance-types</code> ·
+    CPU benchmark: <a href="https://github.com/BenLangmead/aws-indexes" target="_blank" rel="noopener noreferrer">aws-indexes CoreMark</a> ·
+    Launch years: <a href="https://instancetyp.es/" target="_blank" rel="noopener noreferrer">instancetyp.es</a>
+  </div>
+  <div class="built-by">
+    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>.
+  </div>
+</footer>
+
+<div class="modal" id="detailModal" aria-hidden="true">
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+    <div class="modal-header">
+      <h2 id="modalTitle">—</h2>
+      <div class="meta" id="modalMeta"></div>
+      <div class="meta2" id="modalMeta2"></div>
+    </div>
+    <div class="modal-tabs">
+      <button type="button" class="modal-tab active" data-tab="options">Purchase options</button>
+      <button type="button" class="modal-tab" data-tab="engines">Compare engines</button>
+      <button type="button" class="modal-tab" data-tab="aurora">Aurora Std vs I/O-Optimized</button>
+      <button type="button" class="modal-tab" data-tab="deploy">Deployments</button>
+      <button type="button" class="modal-tab" data-tab="generations">Generations &amp; performance</button>
+      <button type="button" class="modal-tab" data-tab="regions">Regions</button>
+    </div>
+
+    <div class="modal-pane" data-pane="options">
+      <div class="pane-controls">
+        <label><input type="checkbox" id="togglePU" checked> Partial Upfront</label>
+        <label><input type="checkbox" id="toggleAU" checked> All Upfront</label>
+        <label><input type="checkbox" id="toggle1y" checked> 1 year</label>
+        <label><input type="checkbox" id="toggle3y" checked> 3 years</label>
+      </div>
+      <div class="chart-wrap"><canvas id="modalChart"></canvas></div>
+      <div class="legend-rows" id="modalLegend"></div>
+      <div class="gen-caption" id="optionsCaption"></div>
+    </div>
+
+    <div class="modal-pane hidden" data-pane="engines">
+      <div class="pane-controls">
+        <label>Price basis
+          <select id="engineBasis">
+            <option value="od">On-Demand</option>
+            <option value="best1">Best 1-year commitment</option>
+            <option value="best3">Best 3-year commitment</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="engineCustom"> Include RDS Custom</label>
+      </div>
+      <div class="chart-wrap"><canvas id="engineChart"></canvas></div>
+      <div class="gen-caption" id="engineCaption"></div>
+    </div>
+
+    <div class="modal-pane hidden" data-pane="aurora">
+      <div class="calc">
+        <label class="field"><span>Storage (GB)</span><input type="number" id="calcStorage" value="500" min="0" step="10"></label>
+        <label class="field"><span>I/O requests per month (millions)</span><input type="number" id="calcIO" value="200" min="0" step="10"></label>
+        <label class="field"><span>Instances in cluster</span><input type="number" id="calcNodes" value="1" min="1" step="1"></label>
+        <label class="field"><span>Purchase option</span>
+          <select id="calcTerm">
+            <option value="od">On-Demand</option>
+            <option value="best1">Best 1-year commitment</option>
+            <option value="best3">Best 3-year commitment</option>
+          </select>
+        </label>
+      </div>
+      <div class="verdict" id="calcVerdict"></div>
+      <div id="calcTable"></div>
+      <div class="chart-wrap short" style="margin-top:16px"><canvas id="auroraChart"></canvas></div>
+      <div class="gen-caption" id="auroraCaption"></div>
+    </div>
+
+    <div class="modal-pane hidden" data-pane="deploy">
+      <div class="chart-wrap short"><canvas id="deployChart"></canvas></div>
+      <div id="deployTable"></div>
+      <div class="gen-caption" id="deployCaption"></div>
+    </div>
+
+    <div class="modal-pane hidden" data-pane="generations">
+      <div class="pane-controls">
+        <label>Metric
+          <select id="genMetric">
+            <option value="od">On-Demand $/hr</option>
+            <option value="best1">Best 1-year $/hr</option>
+            <option value="best3">Best 3-year $/hr</option>
+            <option value="cm">CoreMark score</option>
+            <option value="cmpd">CoreMark per $/hr</option>
+            <option value="np">Network Gbps (peak)</option>
+            <option value="em">EBS throughput (Mbps)</option>
+            <option value="ei">EBS max IOPS</option>
+            <option value="ppv">$/hr per vCPU</option>
+            <option value="ppg">$/hr per GiB RAM</option>
+          </select>
+        </label>
+        <label>Scope
+          <select id="genScope">
+            <option value="samesize">Same size class, across families</option>
+            <option value="family">Same family, all sizes</option>
+          </select>
+        </label>
+      </div>
+      <div class="chart-wrap"><canvas id="genChart"></canvas></div>
+      <div class="gen-caption" id="genCaption"></div>
+    </div>
+
+    <div class="modal-pane hidden" data-pane="regions">
+      <div class="chart-wrap"><canvas id="regionChart"></canvas></div>
+      <div class="gen-caption" id="regionCaption"></div>
+    </div>
+  </div>
+</div>
+
+<button id="toTop" type="button" title="Back to the top of the table" aria-label="Back to the top of the table">&#8593;</button>
+<div id="copyToast" class="copy-toast" role="status" aria-live="polite"></div>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script>
+(function () {
+  const REGIONS_INDEX = "./data/regions.json";
+  const REGION_URL = (r) => `./data/${r}.json`;
+  const DEFAULT_REGION = "us-east-1";
+  const DEFAULT_PRODUCT = "postgres";
+  const HOURS_MONTH = 730;
+
+  // Every commitment column, in the order the modal chart draws them.
+  const RI_OPTS = [
+    { f: "ri1N", label: "Reserved · 1 year · No Upfront",      term: "1", up: "N", color: "#8fc0e8" },
+    { f: "ri1P", label: "Reserved · 1 year · Partial Upfront", term: "1", up: "P", color: "#5b9bd5" },
+    { f: "ri1A", label: "Reserved · 1 year · All Upfront",     term: "1", up: "A", color: "#3f7fbf" },
+    { f: "ri3N", label: "Reserved · 3 years · No Upfront",     term: "3", up: "N", color: "#2d5e94" },
+    { f: "ri3P", label: "Reserved · 3 years · Partial Upfront",term: "3", up: "P", color: "#234774" },
+    { f: "ri3A", label: "Reserved · 3 years · All Upfront",    term: "3", up: "A", color: "#152f4f" },
+  ];
+  const SP_OPTS = [
+    { f: "sp1N", label: "Database Savings Plan · 1 year · No Upfront",      term: "1", up: "N", color: "#f6c280" },
+    { f: "sp1P", label: "Database Savings Plan · 1 year · Partial Upfront", term: "1", up: "P", color: "#eea552" },
+    { f: "sp1A", label: "Database Savings Plan · 1 year · All Upfront",     term: "1", up: "A", color: "#dd8929" },
+    { f: "sp3N", label: "Database Savings Plan · 3 years · No Upfront",     term: "3", up: "N", color: "#b96d18" },
+    { f: "sp3P", label: "Database Savings Plan · 3 years · Partial Upfront",term: "3", up: "P", color: "#92540d" },
+    { f: "sp3A", label: "Database Savings Plan · 3 years · All Upfront",    term: "3", up: "A", color: "#673b05" },
+  ];
+  const ALL_OPTS = RI_OPTS.concat(SP_OPTS);
+  const FIELDS_1Y = ALL_OPTS.filter((o) => o.term === "1").map((o) => o.f);
+  const FIELDS_3Y = ALL_OPTS.filter((o) => o.term === "3").map((o) => o.f);
+  // Commitment columns offered in the grid. Each renders as a $/hr + % pair.
+  // A pair is hidden automatically when no row in the current view prices it,
+  // so dead columns (e.g. 3-year No Upfront, which AWS barely offers) don't
+  // occupy screen width. Headers carry the term so a column is readable on its
+  // own without reference to the group header above it.
+  const GRID_COMMITMENTS = [
+    { f: "sp1N", group: "sp", label: "1y No Upfront" },
+    { f: "sp1P", group: "sp", label: "1y Partial Upfront" },
+    { f: "sp1A", group: "sp", label: "1y All Upfront" },
+    { f: "sp3N", group: "sp", label: "3y No Upfront" },
+    { f: "sp3P", group: "sp", label: "3y Partial Upfront" },
+    { f: "sp3A", group: "sp", label: "3y All Upfront" },
+    { f: "ri1N", group: "ri", label: "1y No Upfront" },
+    { f: "ri1P", group: "ri", label: "1y Partial Upfront" },
+    { f: "ri1A", group: "ri", label: "1y All Upfront" },
+    { f: "ri3N", group: "ri", label: "3y No Upfront" },
+    { f: "ri3P", group: "ri", label: "3y Partial Upfront" },
+    { f: "ri3A", group: "ri", label: "3y All Upfront" },
+  ];
+  const GROUP_TITLES = { inst: "Instance", ri: "Reserved Instance", sp: "Database Savings Plan" };
+
+  const REGION_LOCATIONS = {
+    "us-east-1": "US East (N. Virginia)", "us-east-2": "US East (Ohio)",
+    "us-west-1": "US West (N. California)", "us-west-2": "US West (Oregon)",
+    "ca-central-1": "Canada (Central)", "ca-west-1": "Canada West (Calgary)",
+    "sa-east-1": "South America (São Paulo)", "mx-central-1": "Mexico (Central)",
+    "eu-west-1": "Europe (Ireland)", "eu-west-2": "Europe (London)",
+    "eu-west-3": "Europe (Paris)", "eu-central-1": "Europe (Frankfurt)",
+    "eu-central-2": "Europe (Zurich)", "eu-north-1": "Europe (Stockholm)",
+    "eu-south-1": "Europe (Milan)", "eu-south-2": "Europe (Spain)",
+    "ap-south-1": "Asia Pacific (Mumbai)", "ap-south-2": "Asia Pacific (Hyderabad)",
+    "ap-east-1": "Asia Pacific (Hong Kong)", "ap-east-2": "Asia Pacific (Taipei)",
+    "ap-northeast-1": "Asia Pacific (Tokyo)", "ap-northeast-2": "Asia Pacific (Seoul)",
+    "ap-northeast-3": "Asia Pacific (Osaka)", "ap-southeast-1": "Asia Pacific (Singapore)",
+    "ap-southeast-2": "Asia Pacific (Sydney)", "ap-southeast-3": "Asia Pacific (Jakarta)",
+    "ap-southeast-4": "Asia Pacific (Melbourne)", "ap-southeast-5": "Asia Pacific (Malaysia)",
+    "ap-southeast-6": "Asia Pacific (New Zealand)", "ap-southeast-7": "Asia Pacific (Thailand)",
+    "me-south-1": "Middle East (Bahrain)", "me-central-1": "Middle East (UAE)",
+    "il-central-1": "Israel (Tel Aviv)", "af-south-1": "Africa (Cape Town)",
+  };
+  const CONTINENT_COLORS = {
+    us: "rgba(56,135,190,.10)", ca: "rgba(120,80,200,.10)", mx: "rgba(220,140,40,.10)",
+    sa: "rgba(40,170,110,.12)", eu: "rgba(225,90,90,.10)", ap: "rgba(210,180,40,.14)",
+    me: "rgba(150,120,80,.14)", il: "rgba(150,120,80,.14)", af: "rgba(90,170,90,.12)",
+  };
+
+  const PRODUCT_LINE_LABELS = { rds: "RDS", aurora: "Aurora", custom: "RDS Custom" };
+
+  // Aurora has Multi-AZ deployments, but AWS publishes no Multi-AZ *price* for
+  // them: a cluster spans AZs by placing readers in other AZs, and every
+  // instance bills at the same published Single-AZ rate. So the topologies
+  // below are exact multiples of that rate — which is precisely how AWS bills.
+  // (Contrast RDS, where Multi-AZ IS a separate SKU and is NOT always 2x: SQL
+  // Server Multi-AZ runs 1.3x-2.0x because the licence isn't fully doubled.
+  // That is why only Aurora is derived and RDS always uses the published SKU.)
+  const AURORA_TOPOLOGIES = [
+    { k: "single", nodes: 1, label: "Single instance (writer only)" },
+    { k: "aurora-maz2", nodes: 2, label: "Multi-AZ — writer + 1 reader (2 instances)" },
+    { k: "aurora-maz3", nodes: 3, label: "Multi-AZ — writer + 2 readers (3 instances)" },
+  ];
+  const auroraTopology = (k) => AURORA_TOPOLOGIES.find((t) => t.k === k);
+
+  // ---------- element handles ----------
+  const $ = (id) => document.getElementById(id);
+  const regionSelect = $("region"), productSelect = $("product"), deploymentSelect = $("deployment");
+  const storageWrap = $("storageWrap"), storageSeg = $("storageSeg"), archSeg = $("archSeg");
+  const statusEl = $("status"), generatedEl = $("generated");
+  const familyFilterEl = $("familyFilter"), vcpuFilterEl = $("vcpuFilter"), ramFilterEl = $("ramFilter");
+  const coremarkFilterEl = $("coremarkFilter"), netFilterEl = $("netFilter"), currentOnlyEl = $("currentOnly");
+  const showEbsEl = $("showEbs");
+  const deploymentLabelEl = $("deploymentLabel"), cacheNoteEl = $("cacheNote");
+  const svcTabs = $("svcTabs");
+  const modalEl = $("detailModal");
+
+  // ---------- state ----------
+  let dataTable = null;
+  let regionData = null;          // full payload for the selected region
+  let types = {};                 // instance type -> hardware facts
+  let rowIndex = new Map();       // "type|product|deploy|storage" -> row
+  let viewRows = [];              // rows matching the current engine/deployment
+  let currentRegion = null, currentProduct = null, currentDeployment = null, currentStorage = "std";
+  let currentRow = null;
+  let archFilter = "";
+  let currentService = "rds";   // "rds" (RDS + Aurora) | "cache" (ElastiCache)
+  let spFamilies = new Set();   // instance families the region's Database SP covers
+  let allRegionCodes = [];
+  const regionCache = {};
+  const charts = {};              // canvas id -> Chart instance
+  let showPU = true, showAU = true, show1y = true, show3y = true;
+  let writingUrl = false;
+
+  // ---------- small helpers ----------
+  const rowKey = (r) => `${r.t}|${r.e}|${r.d}|${r.s || ""}`;
+  /** Instances billed for the current selection — >1 only for an Aurora
+   *  Multi-AZ topology, which AWS prices as N x the single-instance rate. */
+  function nodeCount() {
+    if (!isAurora(currentProduct)) return 1;
+    return auroraTopology(currentDeployment)?.nodes || 1;
+  }
+  /** A row's price for `field`, scaled to the whole cluster. */
+  function scaled(r, field) {
+    const v = r[field];
+    return v == null ? null : v * nodeCount();
+  }
+  const lookup = (t, e, d, s) => rowIndex.get(`${t}|${e}|${d}|${s || ""}`);
+  const productOf = (k) => (regionData?.products || []).find((p) => p.k === k);
+  const svcOf = (k) => productOf(k)?.svc || "rds";
+  const isCache = (k) => svcOf(k) === "cache";
+  const isAurora = (k) => (productOf(k)?.line === "aurora");
+  const hw = (t) => types[t] || {};
+  // vCPU is per (type, engine): RDS runs SQL Server with SMT disabled because
+  // it is licensed per core, so those rows report exactly half. extract.py puts
+  // the true hardware value on the type and an override on the row. Always read
+  // vCPU/RAM through these, never straight off the type.
+  const vcpuOf = (r) => (r && r.v != null ? r.v : hw(r ? r.t : "").v);
+  const ramOf  = (r) => (r && r.m != null ? r.m : hw(r ? r.t : "").m);
+  /** CoreMark, scaled to the cores this engine actually gets.
+   *  The published score is an all-core benchmark of the full EC2 instance and
+   *  scales with core count, so a SQL Server row running on half the vCPUs is
+   *  reported at half. Scaled values are marked in the UI; `cmScaled` is true
+   *  when the figure is derived rather than the measured one. */
+  function coremarkOf(r) {
+    const h = hw(r ? r.t : "");
+    if (h.cm == null) return null;
+    if (!r || r.v == null || !h.v) return h.cm;
+    return h.cm * (r.v / h.v);
+  }
+  const cmScaled = (r) => r && r.v != null && hw(r.t).v != null && r.v !== hw(r.t).v;
+  // db.t2/t3/t4g are CPU-burstable: the listed rate buys only a baseline
+  // fraction of a vCPU, and sustained load above it bills CPU credits at
+  // $0.075–$0.09 per vCPU-hour on top. They therefore look like the best
+  // price-performance in the table while being the wrong shape for a
+  // steadily-loaded database — flag them rather than let the ranking mislead.
+  const isBurstableCpu = (t) => /^db\.t[0-9]+/.test(t || "");
+  /** Human label for a deployment key — a published RDS SKU or, for Aurora,
+   *  one of the derived cluster topologies. */
+  function deployLabel(k, product) {
+    if (isCache(product ?? currentProduct)) return "Per node";
+    if (isAurora(product ?? currentProduct)) {
+      const topo = auroraTopology(k);
+      if (topo) return topo.label;
+    }
+    return (regionData?.deployment_labels || {})[k] || k;
+  }
+
+  function setStatus(text, kind = "") { statusEl.textContent = text; statusEl.className = kind; }
+
+  function bestOf(row, fields) {
+    let best = null;
+    for (const f of fields) {
+      const v = row[f];
+      if (v == null) continue;
+      if (best == null || v < best) best = v;
+    }
+    return best;
+  }
+  const best1 = (r) => (r ? bestOf(r, FIELDS_1Y) : null);
+  const best3 = (r) => (r ? bestOf(r, FIELDS_3Y) : null);
+
+  /** Resolve a "price basis" selector value to a rate for a row. */
+  function basisPrice(row, basis) {
+    if (!row) return null;
+    if (basis === "best1") return best1(row);
+    if (basis === "best3") return best3(row);
+    return row.od ?? null;
+  }
+
+  function fmtMoney(v, digits = 4) { return v == null ? "—" : `$${v.toFixed(digits)}`; }
+  function fmtMonthly(v) {
+    if (v == null) return "—";
+    return `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  function fmtNum(v, d = 0) {
+    return v == null ? "—" : v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  function archChip(t) {
+    const h = hw(t);
+    if (!h.arch) return '<span class="empty">—</span>';
+    const mfr = h.mfr || "";
+    if (h.arch === "arm64") return '<span class="chip arm">ARM</span>';
+    if (mfr === "AMD") return '<span class="chip amd">AMD</span>';
+    if (mfr === "Intel") return '<span class="chip intel">Intel</span>';
+    return '<span class="chip other">x86</span>';
+  }
+  /** Sort key so ARM groups together, then Intel, then AMD. */
+  function archSortKey(t) {
+    const h = hw(t);
+    if (h.arch === "arm64") return "1-ARM";
+    if (h.mfr === "Intel") return "2-Intel";
+    if (h.mfr === "AMD") return "3-AMD";
+    return "4-other";
+  }
+  function matchesArch(t) {
+    if (!archFilter) return true;
+    const h = hw(t);
+    if (archFilter === "arm64") return h.arch === "arm64";
+    return h.arch !== "arm64" && h.mfr === archFilter;
+  }
+
+  // Families pinned to the top of the default sort, in this order, ahead of
+  // the usual newest-generation-first ordering.
+  const PRIORITY_FAMILIES = ["r7g"];
+
+  const SIZE_NAMES = { nano: 1, micro: 2, small: 3, medium: 4, large: 5, xlarge: 6 };
+  function sizeRank(size) {
+    if (!size) return 500;
+    const head = size.split(".")[0];
+    if (head in SIZE_NAMES) return SIZE_NAMES[head];
+    let m = head.match(/^(\d+)xlarge$/);
+    if (m) return 5 + parseInt(m[1], 10);
+    if (head === "metal") return 900;
+    m = head.match(/^metal-(\d+)xl$/);
+    if (m) return 900 + parseInt(m[1], 10);
+    return 500;
+  }
+  /** Priority families first, then newest generation, family, variant, size. */
+  function instanceSortKey(t) {
+    const h = hw(t);
+    if (!h.base) return `9|9|99|${t}`;
+    const pIdx = PRIORITY_FAMILIES.indexOf(h.fam);
+    const priority = pIdx >= 0 ? pIdx : PRIORITY_FAMILIES.length;
+    const genKey = (99 - (h.gen || 0)).toString().padStart(2, "0");
+    const rank = sizeRank(h.size).toString().padStart(4, "0");
+    return `${priority}|${genKey}|${h.base}|${h.fam}|${rank}`;
+  }
+
+  // ---------- URL state ----------
+  function writeURLState() {
+    if (writingUrl) return;
+    const p = new URLSearchParams();
+    const put = (k, v) => { if (v) p.set(k, v); };
+    if (currentService !== "rds") p.set("svc", currentService);
+    put("region", regionSelect.value);
+    put("engine", productSelect.value);
+    put("deploy", deploymentSelect.value);
+    if (isAurora(currentProduct) && currentStorage !== "std") p.set("storage", currentStorage);
+    put("filter", familyFilterEl.value.trim());
+    put("vcpu", vcpuFilterEl.value.trim());
+    put("ram", ramFilterEl.value.trim());
+    put("coremark", coremarkFilterEl.value.trim());
+    put("net", netFilterEl.value.trim());
+    put("arch", archFilter);
+    if (currentOnlyEl.checked) p.set("cur", "1");
+    if (showEbsEl.checked) p.set("ebs", "1");
+    if (currentRow && modalEl.classList.contains("open")) {
+      p.set("instance", currentRow.t);
+      const tab = document.querySelector(".modal-tab.active");
+      if (tab && tab.dataset.tab !== "options") p.set("tab", tab.dataset.tab);
+    }
+    const s = p.toString();
+    try { history.replaceState(null, "", s ? `#${s}` : window.location.pathname); } catch (e) { /* sandboxed */ }
+  }
+  function readURLState() {
+    const p = new URLSearchParams(window.location.hash.slice(1));
+    return Object.fromEntries(p.entries());
+  }
+
+  // ---------- rendering ----------
+  function priceRender(v, row, field) {
+    if (v == null) return '<span class="empty">—</span>';
+    const derived = row && row.est && field !== "od";
+    return `<span class="${derived ? "derived" : ""}">$${v.toFixed(4)}</span>`;
+  }
+  function pctRender(v) {
+    if (v == null) return '<span class="pct none">—</span>';
+    let cls = "pct";
+    if (v < 0) cls += " bad";
+    else if (v < 20) cls += " weak";
+    else if (v >= 60) cls += " elite";
+    else if (v >= 40) cls += " strong";
+    return `<span class="${cls}">${v.toFixed(1)}%</span>`;
+  }
+  const sortVal = (v) => (v == null ? "" : v);
+
+  // Every grid column, in order, with the metadata the header builder and the
+  // visibility logic need. `group` drives the spanning header row; `optional`
+  // marks a column the user opts into; `field` marks a commitment column that
+  // disappears when the current view has no data for it.
+  function columnDefs() {
+    const hwCol = (key, title, opts = {}) => ({
+      title, group: "inst", ...opts,
+      col: {
+        data: null, className: "num",
+        render: (r, type) => {
+          const v = hw(r.t)[key];
+          if (type === "sort" || type === "type") return v == null ? "" : v;
+          return v == null ? '<span class="empty">—</span>' : fmtNum(v, 0);
+        },
+      },
+    });
+    const priceCol = (f) => ({
+      data: null, className: "num",
+      render: (r, type) => (type === "sort" || type === "type"
+        ? sortVal(scaled(r, f))
+        : priceRender(scaled(r, f), r, f)),
+    });
+    const pctCol = (f) => ({
+      data: null, className: "num",
+      render: (r, type) => {
+        const v = r[f] == null || !r.od ? null : (1 - r[f] / r.od) * 100;
+        return type === "sort" || type === "type" ? sortVal(v) : pctRender(v);
+      },
+    });
+
+    const defs = [
+      {
+        title: "Instance Type", group: "inst",
+        col: {
+          data: "t", className: "instance-type",
+          render: (d, type) => {
+            if (type === "sort" || type === "type") return instanceSortKey(d);
+            return d + (isBurstableCpu(d)
+              ? ' <span class="chip burst-cpu" title="CPU-burstable. The listed rate buys a baseline fraction of a vCPU; sustained load bills CPU credits at $0.075–$0.09 per vCPU-hour on top. Not comparable with a dedicated instance for steady database load.">burst</span>'
+              : "");
+          },
+        },
+      },
+      {
+        title: "Arch", group: "inst",
+        col: {
+          data: null, className: "num",
+          render: (r, type) => (type === "sort" || type === "type" ? archSortKey(r.t) : archChip(r.t)),
+        },
+      },
+      {
+        title: "Year", group: "inst",
+        col: {
+          // Plain integer — a year must never get a thousands separator.
+          data: null, className: "num",
+          render: (r, type) => {
+            const v = hw(r.t).y;
+            if (type === "sort" || type === "type") return v == null ? "" : v;
+            return v == null ? '<span class="empty">—</span>' : String(v);
+          },
+        },
+      },
+      {
+        title: "vCPU", group: "inst",
+        col: {
+          data: null, className: "num",
+          render: (r, type) => {
+            const v = vcpuOf(r);
+            if (type === "sort" || type === "type") return v == null ? "" : v;
+            if (v == null) return '<span class="empty">—</span>';
+            // Flag the halved count so it doesn't read as a data error.
+            return r.v != null
+              ? `${v}<span class="burst" title="SQL Server on RDS runs with multithreading disabled (licensed per core), so AWS provisions half the vCPUs of ${hw(r.t).v} on other engines">*</span>`
+              : String(v);
+          },
+        },
+      },
+      {
+        title: "RAM (GiB)", group: "inst",
+        col: {
+          data: null, className: "num",
+          render: (r, type) => {
+            const v = ramOf(r);
+            if (type === "sort" || type === "type") return v == null ? "" : v;
+            return v == null ? '<span class="empty">—</span>' : fmtNum(v, v % 1 === 0 ? 0 : 1);
+          },
+        },
+      },
+      {
+        title: "CoreMark", group: "inst",
+        col: {
+          data: null, className: "num",
+          render: (r, type) => {
+            const v = coremarkOf(r);
+            if (type === "sort" || type === "type") return v == null ? "" : v;
+            if (v == null) return '<span class="empty">—</span>';
+            return fmtNum(v, 0) + (cmScaled(r)
+              ? '<span class="burst" title="Scaled to this engine\'s core count. The published CoreMark is an all-core score for the full instance; SQL Server on RDS gets half the vCPUs.">*</span>'
+              : "");
+          },
+        },
+      },
+      {
+        title: "Network", group: "inst",
+        col: {
+          data: null, className: "num net",
+          render: (r, type) => {
+            const h = hw(r.t), v = h.np;
+            if (type === "sort" || type === "type") return v == null ? "" : v;
+            if (v == null) return '<span class="empty">—</span>';
+            // Spell out "Up to" for burstable network rather than using a
+            // symbol — the distinction matters and a glyph doesn't carry it.
+            const num = fmtNum(v, v % 1 === 0 ? 0 : 1);
+            const approx = h.ne ? '<span class="burst" title="Approximated from a legacy tier label (e.g. \'Moderate\')">~</span>' : "";
+            return (h.burst ? `<span class="upto">Up to</span> ${num}` : num) + " Gbps" + approx;
+          },
+        },
+      },
+      { title: "EBS Mbps", group: "inst", optional: "ebs", col: hwCol("em", "EBS Mbps").col },
+      { title: "EBS IOPS", group: "inst", optional: "ebs", col: hwCol("ei", "EBS IOPS").col },
+      { title: "On-Demand $/hr", group: "inst", col: priceCol("od") },
+    ];
+    for (const c of GRID_COMMITMENTS) {
+      defs.push({ title: `${c.label} $/hr`, group: c.group, field: c.f, col: priceCol(c.f) });
+      defs.push({ title: `${c.label} %`, group: c.group, field: c.f, col: pctCol(c.f) });
+    }
+    return defs;
+  }
+
+  let COL_DEFS = [];
+
+  /** Build the two header rows. The group row's colspans are recomputed
+   *  whenever column visibility changes (see syncGroupHeader). */
+  function buildHeader(defs) {
+    const thead = document.querySelector("#grid thead");
+    thead.innerHTML = "";
+    const groupRow = document.createElement("tr");
+    groupRow.className = "grouprow";
+    const colRow = document.createElement("tr");
+    colRow.className = "colrow";
+    for (const d of defs) {
+      const th = document.createElement("th");
+      th.textContent = d.title;
+      colRow.appendChild(th);
+    }
+    thead.appendChild(groupRow);
+    thead.appendChild(colRow);
+  }
+
+  /** Redraw the spanning header from whichever columns are currently visible.
+   *  DataTables removes hidden columns from the DOM, so a static colspan would
+   *  drift out of alignment as soon as anything is toggled. */
+  function syncGroupHeader() {
+    const groupRow = document.querySelector("#grid thead tr.grouprow");
+    if (!groupRow || !dataTable) return;
+    // Collapse the visible columns into runs of consecutive same-group columns.
+    const runs = [];
+    COL_DEFS.forEach((d, i) => {
+      if (!dataTable.column(i).visible()) return;
+      const last = runs[runs.length - 1];
+      if (last && last.group === d.group) last.span++;
+      else runs.push({ group: d.group, span: 1 });
+    });
+    groupRow.innerHTML = "";
+    for (const run of runs) {
+      const th = document.createElement("th");
+      th.textContent = GROUP_TITLES[run.group] || "";
+      th.colSpan = run.span;
+      groupRow.appendChild(th);
+    }
+  }
+
+  /** Hide arch buttons that would match nothing here.
+   *
+   *  AMD is the sharp case: m8a/r8a exist only on SQL Server engines and only
+   *  in 6 of the 37 regions, so in most views the button just empties the
+   *  table. ARM is similarly absent from Oracle, SQL Server and Db2. Computed
+   *  from viewRows (i.e. BEFORE the arch filter) so a button never hides
+   *  itself. If the active arch disappears, fall back to All.
+   */
+  function syncArchButtons() {
+    const present = new Set();
+    for (const r of viewRows) {
+      const h = hw(r.t);
+      if (h.arch === "arm64") present.add("arm64");
+      else if (h.mfr === "Intel") present.add("Intel");
+      else if (h.mfr === "AMD") present.add("AMD");
+    }
+    let reset = false;
+    archSeg.querySelectorAll("button").forEach((b) => {
+      const a = b.dataset.arch;
+      const show = !a || present.has(a);
+      b.style.display = show ? "" : "none";
+      if (!show && archFilter === a) reset = true;
+    });
+    // Only one arch present means the filter can't narrow anything.
+    archSeg.parentElement.style.display = present.size > 1 ? "" : "none";
+    if (reset || (present.size <= 1 && archFilter)) {
+      archFilter = "";
+      archSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", !b.dataset.arch));
+      return true;
+    }
+    return false;
+  }
+
+  /** Which commitment columns have any data in the current (unfiltered) view.
+   *  Computed from viewRows rather than the filtered set so typing in a filter
+   *  doesn't make columns appear and disappear underneath the cursor. */
+  function applyColumnVisibility() {
+    if (!dataTable) return;
+    const live = new Set();
+    for (const r of viewRows) {
+      for (const c of GRID_COMMITMENTS) if (r[c.f] != null) live.add(c.f);
+    }
+    const showEbs = showEbsEl.checked;
+    const hidden = new Set();
+    COL_DEFS.forEach((d, i) => {
+      let visible = true;
+      if (d.optional === "ebs") visible = showEbs;
+      else if (d.field) visible = live.has(d.field);
+      if (!visible) hidden.add(i);
+      dataTable.column(i).visible(visible, false);
+    });
+
+    // A sort can outlive the column it was applied to: sort by "3y No Upfront"
+    // on Oracle then switch to PostgreSQL (which has no such rate) and the grid
+    // stays ordered by a column nobody can see — the rows come back in an order
+    // with no visible explanation and no sort indicator anywhere. Fall back to
+    // the default ordering whenever the active sort column has gone.
+    // Redraw here rather than leaving it to the caller: the EBS toggle changes
+    // visibility without going through applyFilters, so an order reset would
+    // otherwise be set but never applied.
+    const orphaned = dataTable.order().some(([idx]) => hidden.has(idx));
+    if (orphaned) dataTable.order([[0, "asc"]]).draw(false);
+
+    dataTable.columns.adjust();
+    syncGroupHeader();
+  }
+
+  // Parse ">= 8", "<32", "=4", or a bare "8" (defaults to >=).
+  function parseComparison(input) {
+    const s = (input || "").trim();
+    if (!s) return null;
+    const m = s.match(/^(>=|<=|=>|=<|>|<|=)?\s*(-?\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    const op = m[1] || ">=", n = parseFloat(m[2]);
+    switch (op) {
+      case ">": return (v) => v > n;
+      case "<": return (v) => v < n;
+      case "=": return (v) => v === n;
+      case "<=": case "=<": return (v) => v <= n;
+      default: return (v) => v >= n;
+    }
+  }
+
+  function selectRows() {
+    if (!regionData) return [];
+    const aurora = isAurora(currentProduct);
+    const storage = aurora ? currentStorage : null;
+    // Aurora publishes only Single-AZ rows; the Multi-AZ topologies are the
+    // same rows scaled by node count, so always select "single" for Aurora.
+    const dep = aurora ? "single" : currentDeployment;
+    return regionData.rows.filter((r) =>
+      r.e === currentProduct && r.d === dep && (r.s || null) === storage);
+  }
+
+  /** Why is the grid empty? Several causes, and each needs a different
+   *  explanation — telling someone about AMD when the real reason is that
+   *  their Aurora storage mode isn't sold here just sends them the wrong way. */
+  function emptyTableMessage() {
+    const prod = productOf(currentProduct);
+    const label = prod ? prod.label : currentProduct;
+    // (a) the engine/deployment/storage combination itself has no rows
+    if (!viewRows.length) {
+      if (isAurora(currentProduct)) {
+        const other = currentStorage === "std" ? "io" : "std";
+        const otherRows = regionData.rows.filter((r) =>
+          r.e === currentProduct && r.d === "single" && r.s === other);
+        if (otherRows.length) {
+          return `${label} in ${currentRegion} publishes no ` +
+            `<b>Aurora ${currentStorage === "std" ? "Standard" : "I/O-Optimized"}</b> rate for any instance type — ` +
+            `AWS sells these only as <b>Aurora ${other === "io" ? "I/O-Optimized" : "Standard"}</b> here. Switch the storage toggle above.`;
+        }
+      }
+      return `${label} is not offered with this deployment option in ${currentRegion}.`;
+    }
+    // (b) rows exist here, but do these same filters match under the other
+    //     Aurora storage mode? If so the storage toggle is the real cause.
+    if (isAurora(currentProduct)) {
+      const other = currentStorage === "std" ? "io" : "std";
+      const hits = regionData.rows
+        .filter((r) => r.e === currentProduct && r.d === "single" && r.s === other)
+        .filter(rowPredicate());
+      if (hits.length) {
+        const names = Array.from(new Set(hits.map((r) => r.t))).sort();
+        return `No <b>Aurora ${currentStorage === "std" ? "Standard" : "I/O-Optimized"}</b> rate is published for ` +
+          `${names.length === 1 ? "" : "these "}<b>${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}</b> ` +
+          `in ${currentRegion}. AWS sells ${names.length === 1 ? "it" : "them"} only as ` +
+          `<b>Aurora ${other === "io" ? "I/O-Optimized" : "Standard"}</b> here — switch the storage toggle above to see ${names.length === 1 ? "it" : "them"}.`;
+      }
+    }
+
+    // (c) rows exist but the filters removed them all
+    const bits = [];
+    if (archFilter) bits.push(`Arch = ${archFilter === "arm64" ? "ARM" : archFilter}`);
+    if (currentOnlyEl.checked) bits.push("current-gen only");
+    for (const [el, name] of [[familyFilterEl, "Instance"], [vcpuFilterEl, "vCPU"],
+                              [ramFilterEl, "RAM"], [coremarkFilterEl, "CoreMark"], [netFilterEl, "Net Gbps"]]) {
+      if (el.value.trim()) bits.push(`${name} ${el.value.trim()}`);
+    }
+    let msg = `None of the ${viewRows.length} instance types ${label} offers in ${currentRegion} match ` +
+              (bits.length ? `these filters: <b>${bits.join(" · ")}</b>.` : "the current filters.");
+    // Only blame the architecture when it really is the sole cause. On
+    // PostgreSQL filtered to m5d the arch note would be actively wrong:
+    // PostgreSQL does have Graviton, the family filter is what emptied it.
+    if (archFilter && !viewRows.some((r) => matchesArch(r.t))) {
+      msg += archFilter === "AMD"
+        ? " AMD (m8a/r8a) is offered on SQL Server only, and only in a handful of regions."
+        : archFilter === "arm64"
+        ? " Graviton (ARM) is offered only for MySQL, PostgreSQL, MariaDB, Aurora and ElastiCache — never Oracle, SQL Server or Db2."
+        : "";
+    }
+    return msg;
+  }
+
+  /** The current filter bar as a predicate, so the same test can be run
+   *  against rows the grid isn't showing (see emptyTableMessage). */
+  function rowPredicate() {
+    const fam = familyFilterEl.value.trim().toLowerCase();
+    const vcpuP = parseComparison(vcpuFilterEl.value);
+    const ramP = parseComparison(ramFilterEl.value);
+    const cmP = parseComparison(coremarkFilterEl.value);
+    const netP = parseComparison(netFilterEl.value);
+    const curOnly = currentOnlyEl.checked;
+    return (r) => {
+      const h = hw(r.t);
+      if (fam && !r.t.toLowerCase().includes(fam)) return false;
+      if (!matchesArch(r.t)) return false;
+      if (curOnly && h.cur !== 1) return false;
+      if (vcpuP && !vcpuP(vcpuOf(r) || 0)) return false;
+      if (ramP && !ramP(ramOf(r) || 0)) return false;
+      if (cmP && !(coremarkOf(r) != null && cmP(coremarkOf(r)))) return false;
+      if (netP && !(h.np != null && netP(h.np))) return false;
+      return true;
+    };
+  }
+
+  function applyFilters() {
+    if (!dataTable) return;
+    const filtered = viewRows.filter(rowPredicate());
+    if (!filtered.length) {
+      // DataTables reads this at draw time, so set it before drawing.
+      dataTable.settings()[0].oLanguage.sEmptyTable = emptyTableMessage();
+    }
+    dataTable.clear();
+    dataTable.rows.add(filtered);
+    dataTable.draw();
+    return filtered.length;
+  }
+
+  function renderTable() {
+    viewRows = selectRows();
+    if (!dataTable) {
+      COL_DEFS = columnDefs();
+      buildHeader(COL_DEFS);
+      dataTable = new DataTable("#grid", {
+        data: viewRows,
+        columns: COL_DEFS.map((d) => d.col),
+        dom: "t",
+        paging: false, info: false, searching: true, autoWidth: false,
+        order: [[0, "asc"]], deferRender: true,
+        // The empty message is rewritten per draw by emptyTableMessage() —
+        // an empty grid has several very different causes and naming the wrong
+        // one is worse than saying nothing.
+        language: { emptyTable: "No instance types match." },
+      });
+      $("grid").querySelector("tbody").addEventListener("click", (e) => {
+        const tr = e.target.closest("tr");
+        if (!tr) return;
+        const row = dataTable.row(tr).data();
+        if (row) openDetail(row);
+      });
+    }
+    applyColumnVisibility();
+    return applyFilters();
+  }
+
+  // ---------- modal ----------
+  const tabButtons = document.querySelectorAll(".modal-tab");
+  const tabPanes = document.querySelectorAll(".modal-pane");
+
+  function destroyChart(id) {
+    if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+  }
+  function makeChart(id, config) {
+    destroyChart(id);
+    charts[id] = new Chart($(id), config);
+    return charts[id];
+  }
+
+  function showTab(name) {
+    tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    tabPanes.forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== name));
+    const build = {
+      options: renderOptionsChart, engines: renderEngines, aurora: renderAurora,
+      deploy: renderDeployments, generations: renderGenerations, regions: renderRegions,
+    }[name];
+    if (build) build();
+    writeURLState();
+  }
+  tabButtons.forEach((b) => b.addEventListener("click", () => {
+    if (!b.disabled) showTab(b.dataset.tab);
+  }));
+
+  function openDetail(row) {
+    currentRow = row;
+    const h = hw(row.t);
+    const nodes = nodeCount();
+    const prod = productOf(row.e);
+    const dep = isAurora(row.e) ? deployLabel(currentDeployment, row.e) : deployLabel(row.d, row.e);
+    $("modalTitle").textContent = row.t;
+    $("modalMeta").innerHTML =
+      `<strong>${vcpuOf(row) ?? "—"}</strong> vCPU${row.v != null ? " (SQL Server: SMT off, half of " + h.v + ")" : ""} · ` +
+      `<strong>${ramOf(row) != null ? fmtNum(ramOf(row), ramOf(row) % 1 === 0 ? 0 : 1) : "—"}</strong> GiB · ` +
+      `CoreMark <strong>${coremarkOf(row) != null ? fmtNum(coremarkOf(row)) : "—"}</strong>` +
+      `${cmScaled(row) ? " (scaled to this engine's cores)" : ""} · ` +
+      `Net <strong>${h.np != null ? fmtNum(h.np, h.np % 1 === 0 ? 0 : 1) : "—"}</strong> Gbps · ` +
+      `EBS <strong>${h.em != null ? fmtNum(h.em) : "—"}</strong> Mbps / <strong>${h.ei != null ? fmtNum(h.ei) : "—"}</strong> IOPS · ` +
+      `On-Demand <strong>${fmtMoney(row.od)}/hr</strong>` +
+      // The grid may be showing a multi-instance Aurora cluster total; the
+      // charts below are all per-instance, so state both figures explicitly.
+      (nodes > 1 ? ` per instance · <strong>${fmtMoney(row.od * nodes)}/hr</strong> for the ${nodes}-instance cluster` : "");
+    $("modalMeta2").innerHTML =
+      `${prod ? prod.label : row.e} · ${dep}` +
+      (row.s ? ` · Aurora ${row.s === "io" ? "I/O-Optimized" : "Standard"} storage` : "") +
+      ` · ${currentRegion}` +
+      // ElastiCache publishes no physicalProcessor, so fall back to the
+      // manufacturer from describe-instance-types rather than printing a
+      // dangling clock speed.
+      (h.proc ? ` · ${h.proc}` : h.mfr ? ` · ${h.mfr}` : "") +
+      (h.ghz ? ` ${h.proc || h.mfr ? "@ " : "· "}${h.ghz} GHz` : "") +
+      (h.y ? ` · launched ${h.y}` : "");
+
+    // The Aurora tab only means something for Aurora rows.
+    document.querySelector('.modal-tab[data-tab="aurora"]').disabled = !isAurora(row.e);
+    // Deployments has nothing to show for ElastiCache: one node rate, no options.
+    document.querySelector('.modal-tab[data-tab="deploy"]').disabled = isCache(row.e);
+    // Seed the break-even calculator with the topology the grid is showing.
+    if (isAurora(row.e)) $("calcNodes").value = nodeCount();
+    modalEl.classList.add("open");
+    modalEl.setAttribute("aria-hidden", "false");
+    showTab("options");
+  }
+
+  function closeDetail() {
+    modalEl.classList.remove("open");
+    modalEl.setAttribute("aria-hidden", "true");
+    Object.keys(charts).forEach(destroyChart);
+    currentRow = null;
+    writeURLState();
+  }
+
+  // ---------- click a chart point/bar -> copy a shareable summary ----------
+  // Ported from the sibling ec2data (savio) project — same clipboard/toast
+  // shape, but the link is built from location.origin rather than a
+  // hardcoded domain, since this site has no custom domain yet (deploy/
+  // bootstrap.sh still points at a raw CloudFront hostname).
+  const copyToastEl = $("copyToast");
+  let copyToastTimer = null;
+
+  function showCopyToast(msg) {
+    copyToastEl.textContent = msg;
+    copyToastEl.classList.add("show");
+    if (copyToastTimer) clearTimeout(copyToastTimer);
+    copyToastTimer = setTimeout(() => copyToastEl.classList.remove("show"), 2200);
+  }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    // Fallback for non-secure contexts.
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        resolve();
+      } catch (e) { reject(e); }
+    });
+  }
+
+  // Build the copy text from the clicked chart element and copy it. `fmt`
+  // formats the raw value (money, count, whatever that chart's y-axis is) —
+  // each render* function below passes the formatter matching its own
+  // tooltip, so the copied text and the tooltip never disagree.
+  function handleChartClick(chart, evt, fmt) {
+    if (!chart) return;
+    const native = (evt && evt.native) ? evt.native : evt;
+    const mode = chart.config.type === "line" ? { intersect: false } : { intersect: true };
+    const els = chart.getElementsAtEventForMode(native, "nearest", mode, true);
+    if (!els.length) return;
+    const { datasetIndex: dsi, index: i } = els[0];
+    const ds = chart.data.datasets[dsi];
+    const raw = ds.data[i];
+    const value = (raw && typeof raw === "object") ? (raw.y != null ? raw.y : raw.x) : raw;
+    if (value == null) return;
+
+    const pointLabel = String(chart.data.labels[i]).replace(/\n/g, " ");
+    const seriesLabel = (chart.data.datasets.length > 1 && ds.label) ? ds.label : "";
+    const descriptor = seriesLabel ? `${seriesLabel} — ${pointLabel}` : pointLabel;
+    const valueStr = fmt(value, ds, i);
+
+    const inst = currentRow ? currentRow.t : "";
+    const link = location.origin + location.pathname + (location.hash || "");
+    const text = `${inst} — ${descriptor}: ${valueStr}\n${link}`;
+
+    copyToClipboard(text)
+      .then(() => showCopyToast(`Copied: ${inst} — ${descriptor}`))
+      .catch(() => showCopyToast("Couldn't copy to clipboard"));
+  }
+  const fmtMoneyPerHr = (v) => `${fmtMoney(v)}/hr`;
+
+  // ---------- tab: purchase options ----------
+  function renderOptionsChart() {
+    const row = currentRow;
+    if (!row) return;
+    const opts = ALL_OPTS.filter((o) => {
+      if (row[o.f] == null) return false;
+      if (!showPU && o.up === "P") return false;
+      if (!showAU && o.up === "A") return false;
+      if (!show1y && o.term === "1") return false;
+      if (!show3y && o.term === "3") return false;
+      return true;
+    });
+    // Order every bar cheapest-first, On-Demand included. Ranking by price is
+    // the question the tab exists to answer, and including On-Demand in the
+    // sort surfaces the cases where a commitment costs MORE than it — those
+    // rows are exactly the ones where On-Demand does not land at the bottom.
+    const bars = [{ label: "On-Demand", value: row.od, color: "#bcbcbc", od: true }]
+      .concat(opts.map((o) => ({ label: o.label, value: row[o.f], color: o.color })))
+      .filter((b) => b.value != null)
+      .sort((a, b) => a.value - b.value);
+
+    const labels = bars.map((b) => b.label.replace(" · ", "\n"));
+    const data = bars.map((b) => b.value);
+    const colors = bars.map((b) => b.color);
+
+    makeChart("modalChart", {
+      type: "bar",
+      data: { labels, datasets: [{ label: "$/hr", data, backgroundColor: colors, borderWidth: 0 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false, indexAxis: "y",
+        onClick: (evt) => handleChartClick(charts.modalChart, evt, fmtMoneyPerHr),
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const v = c.parsed.x;
+                const off = row.od ? ` (${((1 - v / row.od) * 100).toFixed(1)}% off On-Demand)` : "";
+                const rank = `#${c.dataIndex + 1} of ${bars.length} by price`;
+                return [`${fmtMoney(v)}/hr${off}`,
+                        `${fmtMonthly(v * HOURS_MONTH)}/mo · ${rank}`];
+              },
+            },
+          },
+        },
+        scales: { x: { title: { display: true, text: "$ per hour" }, beginAtZero: true } },
+      },
+    });
+
+    const legend = bars.map((b, i) => {
+      const off = row.od ? ((1 - b.value / row.od) * 100).toFixed(1) : "—";
+      return `<div><span class="swatch" style="background:${b.color}"></span>` +
+             `<b>${i + 1}.</b> ${b.label} — ${fmtMoney(b.value)}/hr · ${off}% off</div>`;
+    }).join("");
+    $("modalLegend").innerHTML = legend || '<div>No commitment pricing published for this row.</div>';
+
+    // Say plainly which mechanism wins — but only ever compare like for like.
+    // A 3-year RI beating a 1-year Savings Plan says nothing useful; the
+    // decision a reader actually faces is RI vs SP *at the same term*.
+    const cmp = ["1", "3"].map((term) => {
+      const ri = bestOf(row, RI_OPTS.filter((o) => o.term === term).map((o) => o.f));
+      const sp = bestOf(row, SP_OPTS.filter((o) => o.term === term).map((o) => o.f));
+      return { term, ri, sp };
+    }).filter((c) => c.ri != null && c.sp != null);
+
+    let note;
+    if (cmp.length) {
+      note = cmp.map((c) => {
+        const yr = c.term === "1" ? "1-year" : "3-year";
+        const d = ((c.sp - c.ri) / c.ri) * 100;
+        if (Math.abs(d) < 0.5) {
+          return `At <b>${yr}</b> the best Reserved Instance and the best Database Savings Plan rate are effectively identical (${fmtMoney(c.ri)}/hr).`;
+        }
+        return d > 0
+          ? `At <b>${yr}</b> the best Reserved Instance (${fmtMoney(c.ri)}/hr) is <b>${d.toFixed(1)}% cheaper</b> than the best Database Savings Plan (${fmtMoney(c.sp)}/hr).`
+          : `At <b>${yr}</b> the best Database Savings Plan (${fmtMoney(c.sp)}/hr) is <b>${(-d).toFixed(1)}% cheaper</b> than the best Reserved Instance (${fmtMoney(c.ri)}/hr).`;
+      }).join(" ") +
+      " A Savings Plan buys flexibility — the commitment is a dollar amount that floats across engines, instance families and regions — while a Reserved Instance is locked to this instance class.";
+    } else {
+      const anyRI = bestOf(row, RI_OPTS.map((o) => o.f));
+      const anySP = bestOf(row, SP_OPTS.map((o) => o.f));
+      if (anyRI != null && anySP != null) {
+        // Both exist but at different terms, so there is no fair head-to-head.
+        note = "Reserved Instances and Database Savings Plans are published at different terms for this row, so there is no like-for-like comparison — read the bars directly.";
+      } else if (anyRI != null) {
+        note = "No Database Savings Plan rate is published for this row — Reserved Instances are the only commitment option here. " +
+          "Database Savings Plans currently cover only current-generation families (m7/r7 and newer); " +
+          (spFamilies.size ? `in ${currentRegion} that means ${Array.from(spFamilies).sort().join(", ")}.` : "");
+      } else if (anySP != null) {
+        note = "No Reserved Instance rate is published for this row — a Database Savings Plan is the only commitment option here.";
+      } else {
+        note = "AWS publishes no commitment pricing for this row; On-Demand only.";
+      }
+    }
+    if (row.est) note += " Rates marked * are derived from the Aurora Standard-storage rate.";
+    if (nodeCount() > 1) {
+      note += ` These are <b>per-instance</b> rates; multiply by ${nodeCount()} for the cluster you have selected.`;
+    }
+    $("optionsCaption").innerHTML = note;
+  }
+  ["togglePU", "toggleAU", "toggle1y", "toggle3y"].forEach((id) => {
+    $(id).addEventListener("change", () => {
+      showPU = $("togglePU").checked; showAU = $("toggleAU").checked;
+      show1y = $("toggle1y").checked; show3y = $("toggle3y").checked;
+      renderOptionsChart();
+    });
+  });
+
+  // ---------- tab: compare engines ----------
+  // Same instance type + deployment, priced across every engine that offers
+  // it. This is where the license cost of Oracle / SQL Server becomes visible.
+  function renderEngines() {
+    const row = currentRow;
+    if (!row) return;
+    const basis = $("engineBasis").value;
+    const withCustom = $("engineCustom").checked;
+    // How many instances the current deployment bills. RDS Multi-AZ is a
+    // published 2-instance SKU and Multi-AZ cluster a 3-instance one; Aurora
+    // publishes only a single-instance rate. Comparing an RDS Multi-AZ price
+    // against a bare Aurora instance would overstate Aurora's advantage by
+    // ~2x, so scale Aurora to the same instance count.
+    const DEPLOY_NODES = { single: 1, multiaz: 2, cluster: 3, mirror: 2, rac: 1 };
+    const wantNodes = isAurora(row.e) ? nodeCount() : (DEPLOY_NODES[row.d] || 1);
+
+    const items = [];
+    for (const p of regionData.products) {
+      if (p.line === "custom" && !withCustom) continue;
+      const aurora = p.line === "aurora";
+      // Aurora only sells Single-AZ instance rates; scale that row to the same
+      // number of instances the comparison deployment bills.
+      const dep = aurora ? "single" : row.d;
+      const storage = aurora ? "std" : null;
+      const cand = lookup(row.t, p.k, dep, storage);
+      let v = basisPrice(cand, basis);
+      if (v == null) continue;
+      const nodes = aurora ? wantNodes : 1;   // non-Aurora rate already includes its standbys
+      v *= nodes;
+      items.push({ p, v, row: cand, dep, nodes, aurora });
+    }
+    if (items.length < 2) {
+      destroyChart("engineChart");
+      $("engineCaption").textContent = `${row.t} is offered by only one engine in ${currentRegion} — nothing to compare.`;
+      return;
+    }
+    items.sort((a, b) => a.v - b.v);
+    const cheapest = items[0];
+    const LINE_COLOR = { rds: "#5b9bd5", aurora: "#2d7d6f", custom: "#a06fc0" };
+    makeChart("engineChart", {
+      type: "bar",
+      data: {
+        labels: items.map((i) => i.p.label),
+        datasets: [{
+          label: "$/hr",
+          data: items.map((i) => i.v),
+          backgroundColor: items.map((i) => LINE_COLOR[i.p.line] || "#999"),
+          borderWidth: 0,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false, indexAxis: "y",
+        onClick: (evt) => handleChartClick(charts.engineChart, evt, fmtMoneyPerHr),
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const it = items[c.dataIndex];
+                const mult = cheapest.v ? (it.v / cheapest.v).toFixed(2) : "—";
+                return [`${fmtMoney(it.v)}/hr · ${fmtMonthly(it.v * HOURS_MONTH)}/mo`,
+                        `${mult}× the cheapest engine`,
+                        `${PRODUCT_LINE_LABELS[it.p.line] || it.p.line}` +
+                        (it.nodes > 1 ? ` · ${it.nodes} × ${fmtMoney(it.v / it.nodes)} per instance` : "")];
+              },
+            },
+          },
+        },
+        scales: { x: { title: { display: true, text: "$ per hour" }, beginAtZero: true } },
+      },
+    });
+    const dearest = items[items.length - 1];
+    const mult = cheapest.v ? (dearest.v / cheapest.v).toFixed(1) : "—";
+    // Attribute the spread honestly. Two variants of the same engine that
+    // differ only in license model isolate the licence cost; anything else
+    // (Aurora vs community MySQL, Oracle vs PostgreSQL) mixes in engine
+    // architecture and can't be called a licensing gap.
+    let why;
+    const myEng = productOf(row.e);
+    const licPair = items.filter((i) => i.p.eng === (myEng?.eng ?? dearest.p.eng) &&
+                                        i.p.line === (myEng?.line ?? dearest.p.line));
+    if (licPair.length > 1 && licPair[0].v !== licPair[licPair.length - 1].v) {
+      const lo = licPair[0], hi = licPair[licPair.length - 1];
+      const engName = { mssql: "SQL Server", oracle: "Oracle", db2: "Db2",
+                        mysql: "MySQL", postgres: "PostgreSQL", mariadb: "MariaDB" }[hi.p.eng] || hi.p.label;
+      why = `Within ${engName} alone, ` +
+            `<b>${hi.p.label}</b> is <b>${(hi.v / lo.v).toFixed(1)}×</b> <b>${lo.p.label}</b> on the same hardware — that difference is edition and licensing.`;
+    } else if (isCache(row.e)) {
+      why = "ElastiCache has no licence component — the spread is pure engine pricing. " +
+            "Valkey is AWS's Redis fork and is priced a flat 20% below Redis on identical hardware.";
+    } else {
+      why = "The spread mixes licensing with engine architecture — Aurora's price includes its distributed storage layer, not just a licence.";
+    }
+    $("engineCaption").innerHTML =
+      `<b>${row.t}</b> across ${items.length} engines in ${currentRegion}, ` +
+      `${basis === "od" ? "On-Demand" : basis === "best1" ? "best 1-year commitment" : "best 3-year commitment"}` +
+      (wantNodes > 1
+        ? `, all normalised to <b>${wantNodes} instances</b> so Aurora (which publishes only a single-instance rate) is compared like for like`
+        : "") + ". " +
+      `<b>${dearest.p.label}</b> costs <b>${mult}×</b> what <b>${cheapest.p.label}</b> does on identical hardware. ` + why;
+  }
+  $("engineBasis").addEventListener("change", renderEngines);
+  $("engineCustom").addEventListener("change", renderEngines);
+
+  // ---------- tab: Aurora Standard vs I/O-Optimized ----------
+  // Instance price alone can't answer this: I/O-Optimized costs ~30% more per
+  // instance-hour and 2.25× for storage, but charges nothing for I/O. The
+  // break-even is entirely a function of your I/O volume.
+  function renderAurora() {
+    const row = currentRow;
+    if (!row || !isAurora(row.e)) return;
+    const a = regionData.aurora || {};
+    const std = lookup(row.t, row.e, row.d, "std");
+    const io = lookup(row.t, row.e, row.d, "io");
+    if (!std || !io || a.stor_std == null || a.io_million == null) {
+      destroyChart("auroraChart");
+      $("calcVerdict").textContent = "This region doesn't publish both Aurora storage modes for this instance.";
+      $("calcTable").innerHTML = "";
+      $("auroraCaption").textContent = "";
+      return;
+    }
+    const basis = $("calcTerm").value;
+    const gb = Math.max(0, parseFloat($("calcStorage").value) || 0);
+    const ioM = Math.max(0, parseFloat($("calcIO").value) || 0);
+    const nodes = Math.max(1, parseInt($("calcNodes").value, 10) || 1);
+
+    const rStd = basisPrice(std, basis), rIo = basisPrice(io, basis);
+    if (rStd == null || rIo == null) {
+      destroyChart("auroraChart");
+      $("calcVerdict").textContent = "No pricing for that purchase option on both storage modes — try On-Demand.";
+      $("calcTable").innerHTML = "";
+      return;
+    }
+    // Storage and I/O are cluster-level; instance hours scale with node count.
+    const instStd = rStd * HOURS_MONTH * nodes, instIo = rIo * HOURS_MONTH * nodes;
+    const storStd = gb * a.stor_std, storIo = gb * (a.stor_io ?? a.stor_std);
+    const ioStd = ioM * a.io_million, ioIo = 0;
+    const totStd = instStd + storStd + ioStd, totIo = instIo + storIo + ioIo;
+
+    // Break-even: the monthly I/O volume at which the two totals meet.
+    const gap = (instIo + storIo) - (instStd + storStd);   // I/O-Optimized's fixed premium
+    const breakEvenM = a.io_million > 0 ? gap / a.io_million : null;
+    const ioWins = totIo < totStd;
+    const delta = Math.abs(totIo - totStd);
+    const pct = Math.min(totStd, totIo) > 0 ? (delta / Math.max(totStd, totIo)) * 100 : 0;
+
+    $("calcVerdict").className = `verdict ${ioWins ? "io" : "std"}`;
+    $("calcVerdict").innerHTML =
+      `At <b>${fmtNum(gb)} GB</b> of storage and <b>${fmtNum(ioM)} million</b> I/O requests per month on ` +
+      `<b>${nodes}</b> × <b>${row.t}</b>: <b>Aurora ${ioWins ? "I/O-Optimized" : "Standard"}</b> is cheaper by ` +
+      `<b>${fmtMonthly(delta)}/month</b> (${pct.toFixed(1)}%).` +
+      (breakEvenM != null && breakEvenM > 0
+        ? ` Break-even is <b>${fmtNum(breakEvenM, 1)} million</b> I/O requests per month — above that, I/O-Optimized wins.`
+        : " I/O-Optimized is cheaper here at any I/O volume.");
+
+    const cell = (v, win) => `<td class="${win ? "win" : ""}">${fmtMonthly(v)}</td>`;
+    $("calcTable").innerHTML = `
+      <table class="mini">
+        <thead><tr><th>Monthly cost</th><th>Aurora Standard</th><th>Aurora I/O-Optimized</th></tr></thead>
+        <tbody>
+          <tr><th>Instances (${nodes} × ${fmtMoney(rStd)} / ${fmtMoney(rIo)} per hr)</th>${cell(instStd, instStd < instIo)}${cell(instIo, false)}</tr>
+          <tr><th>Storage (${fmtNum(gb)} GB @ $${a.stor_std}/$${a.stor_io} per GB-mo)</th>${cell(storStd, storStd < storIo)}${cell(storIo, false)}</tr>
+          <tr><th>I/O (${fmtNum(ioM)} M @ $${a.io_million}/million)</th>${cell(ioStd, false)}${cell(ioIo, true)}</tr>
+          <tr class="total"><th>Total</th>${cell(totStd, !ioWins)}${cell(totIo, ioWins)}</tr>
+        </tbody>
+      </table>`;
+
+    // Sweep I/O volume so the crossover is visible, not just asserted.
+    const maxIo = Math.max(ioM * 2, (breakEvenM || 0) * 2, 100);
+    const steps = 40;
+    const xs = Array.from({ length: steps + 1 }, (_, i) => (maxIo * i) / steps);
+    makeChart("auroraChart", {
+      type: "line",
+      data: {
+        labels: xs.map((x) => fmtNum(x, 0)),
+        datasets: [
+          { label: "Aurora Standard", data: xs.map((x) => instStd + storStd + x * a.io_million),
+            borderColor: "#dd8929", backgroundColor: "#dd8929", pointRadius: 0, borderWidth: 2 },
+          { label: "Aurora I/O-Optimized", data: xs.map(() => instIo + storIo),
+            borderColor: "#2d7d6f", backgroundColor: "#2d7d6f", pointRadius: 0, borderWidth: 2 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        onClick: (evt) => handleChartClick(charts.auroraChart, evt, (v) => `${fmtMonthly(v)}/mo`),
+        plugins: {
+          legend: { position: "top" },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtMonthly(c.parsed.y)}/mo` } },
+        },
+        scales: {
+          x: { title: { display: true, text: "Million I/O requests per month" } },
+          y: { title: { display: true, text: "Total $ per month" }, beginAtZero: true },
+        },
+      },
+    });
+    // Serverless v2 is the third way to buy the same Aurora cluster. Expressing
+    // this instance's rate in ACUs makes the two directly comparable: below
+    // that many ACUs of average load, Serverless v2 is the cheaper shape.
+    let sv2 = "";
+    if (a.acu_std != null) {
+      const acuRate = row.s === "io" ? (a.acu_io ?? a.acu_std) : a.acu_std;
+      const equiv = acuRate ? (row.od ?? 0) / acuRate : null;
+      sv2 = ` <b>Aurora Serverless v2</b> bills the same cluster at ` +
+        `$${a.acu_std}/ACU-hour (Standard)` +
+        (a.acu_io != null ? ` or $${a.acu_io}/ACU-hour (I/O-Optimized)` : "") +
+        (equiv ? `; this instance's On-Demand rate equals <b>${equiv.toFixed(1)} ACUs</b> ` +
+                 `of steady load, so a workload averaging below that is cheaper serverless ` +
+                 `(and one that never scales down is cheaper provisioned — Serverless v2 has no commitment discount).` : ".");
+    }
+    $("auroraCaption").innerHTML =
+      `Instance rates use <b>${basis === "od" ? "On-Demand" : basis === "best1" ? "the best 1-year commitment" : "the best 3-year commitment"}</b>. ` +
+      `I/O-Optimized instance hours cost <b>${((rIo / rStd - 1) * 100).toFixed(0)}%</b> more than Standard here.` +
+      (io.est ? " Commitment rates for I/O-Optimized are derived from the Standard rate." : "") + sv2;
+  }
+  ["calcStorage", "calcIO", "calcNodes", "calcTerm"].forEach((id) =>
+    $(id).addEventListener("input", renderAurora));
+  $("calcTerm").addEventListener("change", renderAurora);
+
+  // ---------- tab: deployments ----------
+  function renderDeployments() {
+    const row = currentRow;
+    if (!row) return;
+    const deps = isAurora(row.e)
+      ? AURORA_TOPOLOGIES.map((t) => {
+          const cand = lookup(row.t, row.e, "single", row.s);
+          // Aurora bills every instance at the published rate, so a topology is
+          // that row multiplied by its node count.
+          return cand && cand.od != null
+            ? { k: t.k, label: t.label,
+                row: Object.fromEntries(Object.entries(cand).map(([k2, v]) =>
+                  [k2, (k2 === "od" || k2.startsWith("ri") || k2.startsWith("sp")) && typeof v === "number"
+                    ? v * t.nodes : v])) }
+            : null;
+        }).filter(Boolean)
+      : (regionData.deployments || []).map((d) => {
+          const cand = lookup(row.t, row.e, d.k, row.s);
+          return { ...d, row: cand };
+        }).filter((d) => d.row && d.row.od != null);
+    if (!deps.length) { destroyChart("deployChart"); return; }
+
+    makeChart("deployChart", {
+      type: "bar",
+      data: {
+        labels: deps.map((d) => d.label),
+        datasets: [
+          { label: "On-Demand", data: deps.map((d) => d.row.od), backgroundColor: "#bcbcbc" },
+          { label: "Best 1-year commit", data: deps.map((d) => best1(d.row)), backgroundColor: "#5b9bd5" },
+          { label: "Best 3-year commit", data: deps.map((d) => best3(d.row)), backgroundColor: "#2d5e94" },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        onClick: (evt) => handleChartClick(charts.deployChart, evt, fmtMoneyPerHr),
+        plugins: {
+          legend: { position: "top" },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}/hr · ${fmtMonthly(c.parsed.y * HOURS_MONTH)}/mo` } },
+        },
+        scales: { y: { title: { display: true, text: "$ per hour" }, beginAtZero: true } },
+      },
+    });
+
+    const base = deps.find((d) => d.k === "single") || deps[0];
+    $("deployTable").innerHTML = `
+      <table class="mini">
+        <thead><tr><th>Deployment</th><th>On-Demand $/hr</th><th>$/month</th><th>vs ${base.label}</th></tr></thead>
+        <tbody>${deps.map((d) => `
+          <tr><th>${d.label}</th><td>${fmtMoney(d.row.od)}</td><td>${fmtMonthly(d.row.od * HOURS_MONTH)}</td>
+          <td>${base.row.od ? (d.row.od / base.row.od).toFixed(2) + "×" : "—"}</td></tr>`).join("")}
+        </tbody>
+      </table>`;
+    $("deployCaption").innerHTML = isAurora(row.e)
+      ? "Aurora spans Availability Zones by placing readers in other AZs. AWS publishes <b>no separate Multi-AZ rate</b> for Aurora — " +
+        "every instance in the cluster bills at the same published rate, so these figures are that rate multiplied by the instance count. " +
+        "Storage is replicated six ways across three AZs automatically and is charged once at the cluster level, not per instance."
+      : "Multi-AZ bills two instances (one is a non-readable standby); a Multi-AZ DB cluster bills three, " +
+        "with the two standbys readable. Note this is AWS's published Multi-AZ rate, not a doubling — for SQL Server it runs " +
+        "1.3&times;–2&times; Single-AZ because the licence is not fully duplicated. Storage, backup and I/O are on top.";
+  }
+
+  // ---------- tab: generations & performance ----------
+  const METRIC_LABELS = {
+    od: "On-Demand $/hr", best1: "Best 1-year $/hr", best3: "Best 3-year $/hr",
+    cm: "CoreMark score", cmpd: "CoreMark per $/hr", np: "Network Gbps (peak)",
+    em: "EBS throughput (Mbps)", ei: "EBS max IOPS",
+    ppv: "$/hr per vCPU", ppg: "$/hr per GiB RAM",
+  };
+  // Metrics where more is better; charted descending so the winner leads.
+  const HIGHER_BETTER = new Set(["cm", "cmpd", "np", "em", "ei"]);
+
+  function metricValue(row, metric) {
+    const h = hw(row.t);
+    switch (metric) {
+      case "od": return row.od ?? null;
+      case "best1": return best1(row);
+      case "best3": return best3(row);
+      case "cm": return coremarkOf(row);
+      case "cmpd": { const c = coremarkOf(row); return c != null && row.od ? c / row.od : null; }
+      case "np": return h.np ?? null;
+      case "em": return h.em ?? null;
+      case "ei": return h.ei ?? null;
+      case "ppv": { const v = vcpuOf(row); return v && row.od != null ? row.od / v : null; }
+      case "ppg": { const m = ramOf(row); return m && row.od != null ? row.od / m : null; }
+      default: return null;
+    }
+  }
+
+  function renderGenerations() {
+    const row = currentRow;
+    if (!row) return;
+    const metric = $("genMetric").value;
+    const scope = $("genScope").value;
+    const h = hw(row.t);
+
+    let peers;
+    if (scope === "family") {
+      // Every size of this exact family, smallest to largest.
+      peers = viewRows.filter((r) => hw(r.t).fam === h.fam);
+      peers.sort((a, b) => sizeRank(hw(a.t).size) - sizeRank(hw(b.t).size));
+    } else {
+      // Same vCPU count across every family — the true cross-generation
+      // comparison. Falls back to size string when vCPU is unknown.
+      const myV = vcpuOf(row);
+      peers = viewRows.filter((r) => (
+        myV != null ? vcpuOf(r) === myV : hw(r.t).size === h.size
+      ));
+      peers.sort((a, b) => {
+        const A = hw(a.t), B = hw(b.t);
+        return (A.y || 9999) - (B.y || 9999) || (A.gen || 0) - (B.gen || 0) || a.t.localeCompare(b.t);
+      });
+    }
+    peers = peers.filter((r) => metricValue(r, metric) != null);
+    if (peers.length < 2) {
+      destroyChart("genChart");
+      $("genCaption").textContent = `Not enough comparable instances for ${row.t} with this metric in ${currentRegion}.`;
+      return;
+    }
+
+    const values = peers.map((r) => metricValue(r, metric));
+    const colorFor = (r) => {
+      const p = hw(r.t);
+      if (r.t === row.t) return "#ff9900";
+      if (p.arch === "arm64") return "#2d7d6f";
+      if (p.mfr === "AMD") return "#a03c3c";
+      return "#2b5c93";
+    };
+    makeChart("genChart", {
+      type: "bar",
+      data: {
+        labels: peers.map((r) => { const p = hw(r.t); return p.y ? `${r.t}\n${p.y}` : r.t; }),
+        datasets: [{ label: METRIC_LABELS[metric], data: values, backgroundColor: peers.map(colorFor), borderWidth: 0 }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        onClick: (evt) => handleChartClick(charts.genChart, evt, (v) => {
+          const money = metric.startsWith("od") || metric.startsWith("best") || metric.startsWith("pp");
+          return money ? `${fmtMoney(v, 5)}/hr` : fmtNum(v, 0);
+        }),
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const r = peers[c.dataIndex], p = hw(r.t);
+                const arch = p.arch === "arm64" ? "Graviton (ARM)" : `${p.mfr || "x86"}`;
+                const money = metric.startsWith("od") || metric.startsWith("best") || metric.startsWith("pp");
+                return [`${METRIC_LABELS[metric]}: ${money ? fmtMoney(c.parsed.y, 5) : fmtNum(c.parsed.y, 0)}`,
+                        `${arch} · ${vcpuOf(r) ?? "—"} vCPU · ${ramOf(r) != null ? fmtNum(ramOf(r), 0) : "—"} GiB`];
+              },
+            },
+          },
+        },
+        scales: { y: { title: { display: true, text: METRIC_LABELS[metric] }, beginAtZero: true } },
+      },
+    });
+
+    const idx = values.map((v, i) => [v, i]);
+    idx.sort((a, b) => (HIGHER_BETTER.has(metric) ? b[0] - a[0] : a[0] - b[0]));
+    const winner = peers[idx[0][1]];
+    const here = peers.indexOf(row);
+    const scopeText = scope === "family"
+      ? `every size of <b>${h.fam}</b>`
+      : `every family at <b>${vcpuOf(row) != null ? `${vcpuOf(row)} vCPU` : h.size}</b>`;
+    $("genCaption").innerHTML =
+      `${METRIC_LABELS[metric]} across ${scopeText} for ` +
+      `<b>${productOf(row.e)?.label || row.e}</b> in ${currentRegion}. ` +
+      `Best here: <b>${winner.t}</b> (${HIGHER_BETTER.has(metric) ? fmtNum(idx[0][0], 0) : fmtMoney(idx[0][0], 5)}).` +
+      (here >= 0 && winner.t !== row.t
+        ? ` <b>${row.t}</b> ranks ${idx.findIndex((x) => x[1] === here) + 1} of ${peers.length}.`
+        : "") +
+      ` Teal = Graviton (ARM), blue = Intel, red = AMD, orange = this instance.`;
+  }
+  $("genMetric").addEventListener("change", renderGenerations);
+  $("genScope").addEventListener("change", renderGenerations);
+
+  // ---------- tab: regions ----------
+  const continentBands = {
+    id: "continentBands",
+    beforeDatasetsDraw(chart, _a, opts) {
+      const codes = opts && opts.codes;
+      if (!codes || !codes.length) return;
+      const { ctx, chartArea, scales } = chart;
+      const bandW = chartArea.width / codes.length;
+      ctx.save();
+      codes.forEach((code, i) => {
+        const color = CONTINENT_COLORS[code.split("-")[0]];
+        if (!color) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(scales.x.getPixelForValue(i) - bandW / 2, chartArea.top, bandW, chartArea.height);
+      });
+      ctx.restore();
+    },
+  };
+
+  async function fetchRegion(code) {
+    if (regionCache[code]) return regionCache[code];
+    const res = await fetch(REGION_URL(code), { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    regionCache[code] = data;
+    return data;
+  }
+
+  async function renderRegions() {
+    const row = currentRow;
+    if (!row) return;
+    $("regionCaption").textContent = "Loading every region…";
+    const results = await Promise.all(allRegionCodes.map(async (code) => {
+      try {
+        const d = await fetchRegion(code);
+        const match = d.rows.find((r) =>
+          r.t === row.t && r.e === row.e && r.d === row.d && (r.s || null) === (row.s || null));
+        return match && match.od != null ? { code, od: match.od, r1: best1(match), r3: best3(match) } : null;
+      } catch (e) { return null; }
+    }));
+    const found = results.filter(Boolean).sort((a, b) => a.od - b.od);
+    if (!found.length) {
+      destroyChart("regionChart");
+      $("regionCaption").textContent = "No other region publishes this combination.";
+      return;
+    }
+    makeChart("regionChart", {
+      type: "bar",
+      data: {
+        labels: found.map((f) => f.code),
+        datasets: [
+          { label: "On-Demand", data: found.map((f) => f.od), backgroundColor: found.map((f) => f.code === currentRegion ? "#ff9900" : "#bcbcbc") },
+          { label: "Best 1-year commit", data: found.map((f) => f.r1), backgroundColor: "#5b9bd5", hidden: true },
+          { label: "Best 3-year commit", data: found.map((f) => f.r3), backgroundColor: "#2d5e94", hidden: true },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        onClick: (evt) => handleChartClick(charts.regionChart, evt, fmtMoneyPerHr),
+        plugins: {
+          legend: { position: "top" },
+          continentBands: { codes: found.map((f) => f.code) },
+          tooltip: {
+            callbacks: {
+              title: (items) => {
+                const code = items[0].label;
+                return `${code}${REGION_LOCATIONS[code] ? ` — ${REGION_LOCATIONS[code]}` : ""}`;
+              },
+              label: (c) => `${c.dataset.label}: ${fmtMoney(c.parsed.y)}/hr · ${fmtMonthly(c.parsed.y * HOURS_MONTH)}/mo`,
+            },
+          },
+        },
+        scales: {
+          x: { ticks: { maxRotation: 90, minRotation: 60, font: { size: 10 } } },
+          y: { title: { display: true, text: "On-Demand $ per hour" }, beginAtZero: true },
+        },
+      },
+      plugins: [continentBands],
+    });
+    const cheap = found[0], dear = found[found.length - 1];
+    const here = found.find((f) => f.code === currentRegion);
+    $("regionCaption").innerHTML =
+      `<b>${row.t}</b> · ${productOf(row.e)?.label || row.e} · ` +
+      `${deployLabel(row.d, row.e)} across ${found.length} regions. ` +
+      `Cheapest <b>${cheap.code}</b> at ${fmtMoney(cheap.od)}/hr, dearest <b>${dear.code}</b> at ${fmtMoney(dear.od)}/hr ` +
+      `(${cheap.od ? (dear.od / cheap.od).toFixed(2) : "—"}×).` +
+      (here ? ` ${currentRegion} is ${fmtMoney(here.od)}/hr.` : "");
+  }
+
+  // ---------- loading ----------
+  function populateProducts() {
+    const groups = {};
+    for (const p of regionData.products) {
+      if ((p.svc || "rds") !== currentService) continue;
+      (groups[p.line] ||= []).push(p);
+    }
+    productSelect.innerHTML = "";
+    for (const line of ["rds", "aurora", "custom", "cache"]) {
+      if (!groups[line]) continue;
+      const og = document.createElement("optgroup");
+      og.label = PRODUCT_LINE_LABELS[line] || line;
+      for (const p of groups[line]) {
+        const o = document.createElement("option");
+        o.value = p.k; o.textContent = p.label;
+        og.appendChild(o);
+      }
+      productSelect.appendChild(og);
+    }
+    productSelect.disabled = false;
+  }
+
+  /** Deployment options are per-engine. For Aurora the list is the derived
+   *  cluster topologies (see AURORA_TOPOLOGIES); for everything else it is the
+   *  set of deployments AWS actually prices for that engine. */
+  function populateDeployments(preferred) {
+    let list;
+    if (isCache(currentProduct)) {
+      list = [{ k: "single", label: "Per node" }];
+    } else if (isAurora(currentProduct)) {
+      list = AURORA_TOPOLOGIES.map((t) => ({ k: t.k, label: t.label }));
+    } else {
+      const avail = new Set(regionData.rows.filter((r) => r.e === currentProduct).map((r) => r.d));
+      list = (regionData.deployments || []).filter((d) => avail.has(d.k));
+    }
+    deploymentSelect.innerHTML = "";
+    for (const d of list) {
+      const o = document.createElement("option");
+      o.value = d.k; o.textContent = d.label;
+      deploymentSelect.appendChild(o);
+    }
+    const pick = preferred && list.some((d) => d.k === preferred) ? preferred : (list[0]?.k || null);
+    deploymentSelect.value = pick;
+    currentDeployment = pick;
+    deploymentSelect.disabled = list.length === 0;
+  }
+
+  function syncAboutBox() {
+    const cache = currentService === "cache";
+    $("aboutCache").style.display = cache ? "" : "none";
+    $("aboutRds").style.display = cache ? "none" : "";
+  }
+
+  function syncStorageVisibility() {
+    const show = isAurora(currentProduct);
+    storageWrap.style.display = show ? "" : "none";
+    if (!show) currentStorage = "std";
+    // ElastiCache prices one node rate with no deployment dimension at all, so
+    // the selector would be a single meaningless option. Hide it and say what
+    // the rate covers instead.
+    const cache = isCache(currentProduct);
+    deploymentLabelEl.style.display = cache ? "none" : "";
+    deploymentSelect.style.display = cache ? "none" : "";
+    cacheNoteEl.style.display = cache ? "" : "none";
+  }
+
+  function refreshView() {
+    syncAboutBox();
+    syncStorageVisibility();
+    let n = renderTable();
+    // renderTable populates viewRows, so the arch buttons can only be judged
+    // afterwards; a reset changes the filter and needs another pass.
+    if (syncArchButtons()) n = applyFilters();
+    const prod = productOf(currentProduct);
+    const dep = deployLabel(currentDeployment);
+    // Show the count against the region's full catalog. Engines support very
+    // different subsets — PostgreSQL has ~278 of us-east-1's 415 types, Oracle
+    // and SQL Server get no Graviton at all — so a bare count reads like data
+    // is missing when it is really just the engine filter.
+    // types{} holds db.* and cache.* together; count only the active service's.
+    const svcTypes = new Set();
+    for (const r of regionData.rows) {
+      if ((r.svc || "rds") === currentService) svcTypes.add(r.t);
+    }
+    const total = svcTypes.size;
+    const filtered = viewRows.length !== n ? ` (${viewRows.length} before filters)` : "";
+    const nodes = nodeCount();
+    setStatus(`${n} of ${total} instance types in ${currentRegion}${filtered} · ` +
+      `${prod ? prod.label : currentProduct} · ${dep}` +
+      (nodes > 1 ? ` · prices are the ${nodes}-instance cluster total` : "") +
+      (regionData.has_sp ? "" : " · no Savings Plan data"), "success");
+    writeURLState();
+  }
+
+  async function loadRegion(state) {
+    const region = regionSelect.value;
+    if (!region) return;
+    regionSelect.disabled = true;
+    try {
+      setStatus(`Loading ${region}…`);
+      regionData = await fetchRegion(region);
+      currentRegion = region;
+      types = regionData.types || {};
+      rowIndex = new Map(regionData.rows.map((r) => [rowKey(r), r]));
+      spFamilies = new Set(regionData.rows
+        .filter((r) => Object.keys(r).some((k) => k.startsWith("sp")))
+        .map((r) => hw(r.t).fam)
+        .filter(Boolean));
+
+      populateProducts();
+      const inSvc = regionData.products.filter((p) => (p.svc || "rds") === currentService);
+      const wantProduct = state?.engine || currentProduct || DEFAULT_PRODUCT;
+      currentProduct = inSvc.some((p) => p.k === wantProduct)
+        ? wantProduct : inSvc[0]?.k;
+      productSelect.value = currentProduct;
+
+      populateDeployments(state?.deploy || currentDeployment);
+      if (state?.storage) currentStorage = state.storage;
+      storageSeg.querySelectorAll("button").forEach((b) =>
+        b.classList.toggle("active", b.dataset.storage === currentStorage));
+
+      refreshView();
+    } catch (e) {
+      console.error(e);
+      setStatus(`Error: ${e.message}`, "error");
+    } finally {
+      regionSelect.disabled = false;
+    }
+  }
+
+  async function loadRegions() {
+    setStatus("Loading region index…");
+    try {
+      const res = await fetch(REGIONS_INDEX, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const regions = (data.regions || []).slice().sort((a, b) => a.code.localeCompare(b.code));
+      if (!regions.length) throw new Error("regions.json is empty — run ./build-data.sh first");
+      allRegionCodes = regions.map((r) => r.code);
+      regionSelect.innerHTML = "";
+      for (const r of regions) {
+        const o = document.createElement("option");
+        o.value = r.code;
+        o.textContent = REGION_LOCATIONS[r.code] ? `${r.code} — ${REGION_LOCATIONS[r.code]}` : r.code;
+        regionSelect.appendChild(o);
+      }
+      writingUrl = true;
+      const state = readURLState();
+      if (state.filter) familyFilterEl.value = state.filter;
+      if (state.vcpu) vcpuFilterEl.value = state.vcpu;
+      if (state.ram) ramFilterEl.value = state.ram;
+      if (state.coremark) coremarkFilterEl.value = state.coremark;
+      if (state.net) netFilterEl.value = state.net;
+      if (state.cur === "1") currentOnlyEl.checked = true;
+      if (state.ebs === "1") showEbsEl.checked = true;
+      if (state.svc === "cache") {
+        currentService = "cache";
+        svcTabs.querySelectorAll("button").forEach((x) =>
+          x.classList.toggle("active", x.dataset.svc === "cache"));
+      }
+      if (state.arch) {
+        archFilter = state.arch;
+        archSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.arch === archFilter));
+      }
+      regionSelect.value = regions.some((r) => r.code === state.region) ? state.region
+        : (regions.some((r) => r.code === DEFAULT_REGION) ? DEFAULT_REGION : regions[0].code);
+      regionSelect.disabled = false;
+      writingUrl = false;
+      if (data.generated) generatedEl.textContent = ` Data generated ${data.generated}.`;
+
+      await loadRegion(state);
+
+      if (state.instance) {
+        const row = viewRows.find((r) => r.t === state.instance);
+        if (row) {
+          openDetail(row);
+          if (state.tab) showTab(state.tab);
+        }
+      }
+      writeURLState();
+    } catch (e) {
+      setStatus(`Failed to load regions: ${e.message}`, "error");
+      console.error(e);
+    }
+  }
+
+  // ---------- events ----------
+  regionSelect.addEventListener("change", () => loadRegion());
+  productSelect.addEventListener("change", () => {
+    currentProduct = productSelect.value;
+    populateDeployments(currentDeployment);
+    refreshView();
+  });
+  deploymentSelect.addEventListener("change", () => {
+    currentDeployment = deploymentSelect.value;
+    refreshView();
+  });
+  storageSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    currentStorage = b.dataset.storage;
+    storageSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+    refreshView();
+  });
+  svcTabs.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.dataset.svc === currentService) return;
+    currentService = b.dataset.svc;
+    svcTabs.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+    populateProducts();
+    // The previous service's engine is not in this list; fall back to its first.
+    const first = productSelect.options[0]?.value;
+    if (svcOf(currentProduct) !== currentService) currentProduct = first;
+    productSelect.value = currentProduct;
+    populateDeployments(currentDeployment);
+    refreshView();
+  });
+
+  archSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    archFilter = b.dataset.arch;
+    archSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+    refreshView();
+  });
+  const onFilter = () => { refreshView(); };
+  [familyFilterEl, vcpuFilterEl, ramFilterEl, coremarkFilterEl, netFilterEl].forEach((el) =>
+    el.addEventListener("input", onFilter));
+  currentOnlyEl.addEventListener("change", onFilter);
+  showEbsEl.addEventListener("change", () => { applyColumnVisibility(); writeURLState(); });
+
+  $("modalClose").addEventListener("click", closeDetail);
+  modalEl.addEventListener("click", (e) => { if (e.target.matches("[data-close]")) closeDetail(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalEl.classList.contains("open")) closeDetail();
+  });
+
+  loadRegions();
+})();
+</script>
+
+<script>
+  (function () {
+    const btn = document.getElementById("toTop");
+    const scroller = document.querySelector(".table-scroll");
+    if (!btn || !scroller) return;
+    const onScroll = () => btn.classList.toggle("visible", scroller.scrollTop > 300);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    btn.addEventListener("click", () => scroller.scrollTo({ top: 0, behavior: "smooth" }));
+  })();
+</script>
+</body>
+</html>

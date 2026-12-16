@@ -1,41 +1,43 @@
 name: update-and-deploy
 
 # Refreshes EC2 + RDS + ElastiCache pricing from the AWS Price List API and
-# deploys the static site to S3 + CloudFront.
+# deploys the site (shell + embedded EC2Data/RDSInfo apps) to S3 + CloudFront.
 #
-# - schedule / manual  -> full pricing pull (matrix: one job per region), then deploy
-# - push to main       -> deploy the committed data + index.html only (no pull)
+#   ec2/  -> EC2Data app  (data in ec2/data/)
+#   rds/  -> RDSInfo app   (RDS + Aurora + ElastiCache, data in rds/data/)
+#   index.html -> shell with the service tab bar + Ask box
 #
-# All account-specific values come from repo secrets (no hard-coded ARNs/keys):
-#   secrets.AWS_ROLE_ARN                 OIDC role to assume
-#   secrets.S3_BUCKET                    site bucket
-#   secrets.CLOUDFRONT_DISTRIBUTION_ID   distribution to invalidate
-# AWS_API_REGION (the Price List API endpoint region) is a non-secret literal.
+# - schedule / manual  -> full pricing pull (one job per region) -> deploy
+# - push to main       -> deploy the committed site only (no pull)
+#
+# Account-specific values are repo secrets (no hard-coded ARNs/keys):
+#   secrets.AWS_ROLE_ARN   secrets.S3_BUCKET   secrets.CLOUDFRONT_DISTRIBUTION_ID
 
 on:
   schedule:
-    - cron: "0 4 * * 1"        # weekly, Mon 04:00 UTC
+    - cron: "0 4 * * 1"
   workflow_dispatch:
     inputs:
       force_refresh:
-        description: "Full pricing pull even on manual run"
+        description: "Full pricing pull"
         type: boolean
         default: true
   push:
     branches: [ main ]
     paths:
       - index.html
+      - ec2/index.html
+      - rds/index.html
       - .github/workflows/update-and-deploy.yml
 
 permissions:
-  id-token: write      # for OIDC
+  id-token: write
   contents: read
 
 env:
-  AWS_API_REGION: us-east-1   # Price List API + CloudFront/ACM region
+  AWS_API_REGION: us-east-1
 
 jobs:
-  # ---------- discover regions (pull runs only when not a plain push) ----------
   discover:
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
@@ -49,12 +51,9 @@ jobs:
       - id: list
         run: |
           set -euo pipefail
-          regions="$(aws ec2 describe-regions \
-            --query 'sort(Regions[].RegionName)' --output json | jq -c .)"
+          regions="$(aws ec2 describe-regions --query 'sort(Regions[].RegionName)' --output json | jq -c .)"
           echo "regions=$regions" >> "$GITHUB_OUTPUT"
-          echo "regions: $regions"
 
-  # ---------- one job per region: fetch raw pricing + extract compact JSON ----------
   build-region:
     needs: discover
     if: ${{ github.event_name != 'push' }}
@@ -85,106 +84,82 @@ jobs:
           RDS_COREMARK_URL: https://raw.githubusercontent.com/BenLangmead/aws-indexes/refs/heads/master/instances_20260123.csv
         run: |
           set -uo pipefail
-          mkdir -p tmp/ec2 tmp/rds data/ec2 data/rds
+          mkdir -p tmp/ec2 tmp/rds ec2/data rds/data
           eff="$(date -u +%Y-%m-%dT00:00:00Z)"
-
-          # shared, best-effort reference data
-          curl -fsSL --max-time 60 "$TIMELINE_URL" -o tmp/timeline.json || echo "timeline fetch failed"
+          curl -fsSL --max-time 60 "$TIMELINE_URL" -o tmp/timeline.json || echo "timeline failed"
           curl -fsSL --max-time 120 "$EC2_COREMARK_URL" -o tmp/ec2/coremark.csv || echo "ec2 coremark failed"
           curl -fsSL --max-time 120 "$RDS_COREMARK_URL" -o tmp/rds/coremark.csv || echo "rds coremark failed"
           cp -f tmp/timeline.json tmp/ec2/timeline.json 2>/dev/null || true
           cp -f tmp/timeline.json tmp/rds/timeline.json 2>/dev/null || true
 
-          # ---- EC2 raw ----
-          aws ec2 describe-instance-type-offerings \
-            --location-type availability-zone-id --region "$REGION" \
-            --query 'InstanceTypeOfferings[].{AZID:Location,Type:InstanceType}' \
-            --no-cli-pager --output json --cli-connect-timeout 10 --cli-read-timeout 30 \
-            > "tmp/ec2/offer_${REGION}.json" 2>/dev/null \
-            || { echo "offerings failed ($REGION)"; rm -f "tmp/ec2/offer_${REGION}.json"; } &
+          aws ec2 describe-instance-type-offerings --location-type availability-zone-id --region "$REGION" \
+            --query 'InstanceTypeOfferings[].{AZID:Location,Type:InstanceType}' --no-cli-pager --output json \
+            --cli-connect-timeout 10 --cli-read-timeout 30 > "tmp/ec2/offer_${REGION}.json" 2>/dev/null \
+            || rm -f "tmp/ec2/offer_${REGION}.json" &
           aws pricing get-products --service-code AmazonEC2 \
-            --filters \
-              "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
-              "Type=TERM_MATCH,Field=operatingSystem,Value=Linux" \
-              "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
-              "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" \
-              "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
-            --region "$AWS_API_REGION" --output json --cli-connect-timeout 10 --cli-read-timeout 120 \
-            > "tmp/ec2/ec2_${REGION}.json" 2>/dev/null \
-            || { echo "EC2 get-products failed ($REGION)"; rm -f "tmp/ec2/ec2_${REGION}.json"; } &
-
-          # ---- RDS + ElastiCache + hardware types raw ----
-          aws ec2 describe-instance-types --region "$REGION" \
-            --no-cli-pager --output json --cli-connect-timeout 10 --cli-read-timeout 60 \
-            > "tmp/rds/types_${REGION}.json" 2>/dev/null \
-            || { echo "types ($REGION) failed — global fallback"; rm -f "tmp/rds/types_${REGION}.json"; } &
-          aws ec2 describe-instance-types --region "$AWS_API_REGION" \
-            --no-cli-pager --output json --cli-connect-timeout 10 --cli-read-timeout 60 \
-            > tmp/rds/types_global.json 2>/dev/null \
-            || { echo "global types failed"; rm -f tmp/rds/types_global.json; } &
-          aws pricing get-products --service-code AmazonElastiCache \
             --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
-            --region "$AWS_API_REGION" --output json --no-cli-pager \
-            --cli-connect-timeout 10 --cli-read-timeout 120 \
-            > "tmp/rds/ec_${REGION}.json" 2>/dev/null \
-            || { echo "ElastiCache get-products failed ($REGION)"; rm -f "tmp/rds/ec_${REGION}.json"; } &
+              "Type=TERM_MATCH,Field=operatingSystem,Value=Linux" "Type=TERM_MATCH,Field=tenancy,Value=Shared" \
+              "Type=TERM_MATCH,Field=preInstalledSw,Value=NA" "Type=TERM_MATCH,Field=capacitystatus,Value=Used" \
+            --region "$AWS_API_REGION" --output json --cli-connect-timeout 10 --cli-read-timeout 120 \
+            > "tmp/ec2/ec2_${REGION}.json" 2>/dev/null || rm -f "tmp/ec2/ec2_${REGION}.json" &
+          aws ec2 describe-instance-types --region "$REGION" --no-cli-pager --output json \
+            --cli-connect-timeout 10 --cli-read-timeout 60 > "tmp/rds/types_${REGION}.json" 2>/dev/null \
+            || rm -f "tmp/rds/types_${REGION}.json" &
+          aws ec2 describe-instance-types --region "$AWS_API_REGION" --no-cli-pager --output json \
+            --cli-connect-timeout 10 --cli-read-timeout 60 > tmp/rds/types_global.json 2>/dev/null \
+            || rm -f tmp/rds/types_global.json &
+          aws pricing get-products --service-code AmazonElastiCache \
+            --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
+            --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 120 \
+            > "tmp/rds/ec_${REGION}.json" 2>/dev/null || rm -f "tmp/rds/ec_${REGION}.json" &
           (
-            for attempt in 1 2 3; do
-              if aws pricing get-products --service-code AmazonRDS \
-                --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" \
-                --region "$AWS_API_REGION" --output json --no-cli-pager \
-                --cli-connect-timeout 10 --cli-read-timeout 180 \
-                > "tmp/rds/rds_${REGION}.json" 2>/dev/null; then break; fi
-              echo "RDS get-products attempt $attempt failed ($REGION)"
-              rm -f "tmp/rds/rds_${REGION}.json"; [ "$attempt" -lt 3 ] && sleep $((attempt*5))
+            for a in 1 2 3; do
+              aws pricing get-products --service-code AmazonRDS \
+                --filters "Type=TERM_MATCH,Field=regionCode,Value=${REGION}" --region "$AWS_API_REGION" \
+                --output json --no-cli-pager --cli-connect-timeout 10 --cli-read-timeout 180 \
+                > "tmp/rds/rds_${REGION}.json" 2>/dev/null && break
+              rm -f "tmp/rds/rds_${REGION}.json"; [ "$a" -lt 3 ] && sleep $((a*5))
             done
           ) &
           wait
 
-          # ---- Savings Plans (EC2 = Compute, RDS = Database) ----
-          fetch_sp () {  # $1 service-code  $2 dest
+          fetch_sp () {
             local arn url
-            arn="$(aws pricing list-price-lists --service-code "$1" \
-              --effective-date "$eff" --currency-code USD --region-code "$REGION" \
-              --region "$AWS_API_REGION" --query 'PriceLists[0].PriceListArn' --output text \
-              --cli-connect-timeout 10 --cli-read-timeout 30 2>/dev/null || true)"
+            arn="$(aws pricing list-price-lists --service-code "$1" --effective-date "$eff" \
+              --currency-code USD --region-code "$REGION" --region "$AWS_API_REGION" \
+              --query 'PriceLists[0].PriceListArn' --output text --cli-read-timeout 30 2>/dev/null || true)"
             [ -n "$arn" ] && [ "$arn" != "None" ] || return 0
-            url="$(aws pricing get-price-list-file-url --price-list-arn "$arn" \
-              --file-format json --region "$AWS_API_REGION" --query 'Url' --output text \
-              --cli-connect-timeout 10 --cli-read-timeout 30 2>/dev/null || true)"
+            url="$(aws pricing get-price-list-file-url --price-list-arn "$arn" --file-format json \
+              --region "$AWS_API_REGION" --query 'Url' --output text --cli-read-timeout 30 2>/dev/null || true)"
             [ -n "$url" ] && [ "$url" != "None" ] || return 0
             curl -fsSL --max-time 600 "$url" -o "$2" || rm -f "$2"
           }
           fetch_sp ComputeSavingsPlans  "tmp/ec2/sp_${REGION}.json" || true
           fetch_sp DatabaseSavingsPlans "tmp/rds/sp_${REGION}.json" || true
 
-          [ -s "tmp/ec2/ec2_${REGION}.json" ] || echo "::warning::$REGION no EC2 pricing"
-          [ -s "tmp/rds/rds_${REGION}.json" ] || echo "::warning::$REGION no RDS pricing"
-
-      - name: Extract compact JSON (${{ matrix.region }})
+      - name: Extract (${{ matrix.region }})
         run: |
           set -euo pipefail
           if [ -s "tmp/ec2/ec2_${REGION}.json" ]; then
-            python3 extract_ec2.py --regions "$REGION" --tmp tmp/ec2 --out data/ec2
-            mv "data/ec2/regions.json" "data/ec2/regions_${REGION}.json"
+            python3 extract_ec2.py --regions "$REGION" --tmp tmp/ec2 --out ec2/data
+            mv "ec2/data/regions.json" "ec2/data/regions_${REGION}.json"
           fi
           if [ -s "tmp/rds/rds_${REGION}.json" ]; then
-            python3 extract_rds.py --regions "$REGION" --tmp tmp/rds --out data/rds
-            mv "data/rds/regions.json" "data/rds/regions_${REGION}.json"
+            python3 extract_rds.py --regions "$REGION" --tmp tmp/rds --out rds/data
+            mv "rds/data/regions.json" "rds/data/regions_${REGION}.json"
           fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: region-${{ matrix.region }}
           path: |
-            data/ec2/${{ matrix.region }}.json
-            data/ec2/regions_${{ matrix.region }}.json
-            data/rds/${{ matrix.region }}.json
-            data/rds/regions_${{ matrix.region }}.json
+            ec2/data/${{ matrix.region }}.json
+            ec2/data/regions_${{ matrix.region }}.json
+            rds/data/${{ matrix.region }}.json
+            rds/data/regions_${{ matrix.region }}.json
           if-no-files-found: ignore
           retention-days: 2
 
-  # ---------- assemble + deploy ----------
   deploy:
     needs: [discover, build-region]
     if: ${{ always() && (github.event_name == 'push' || needs.discover.result == 'success') }}
@@ -200,50 +175,45 @@ jobs:
       - name: Download region artifacts
         if: ${{ github.event_name != 'push' }}
         uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          pattern: region-*
-          merge-multiple: true
+        with: { path: artifacts, pattern: region-*, merge-multiple: true }
 
-      - name: Assemble data/ from artifacts
+      - name: Assemble refreshed data
         if: ${{ github.event_name != 'push' }}
         run: |
           set -euo pipefail
-          n=$(find artifacts -path '*/ec2/*.json' ! -name 'regions_*' | wc -l)
+          n=$(find artifacts -path '*/ec2/data/*.json' ! -name 'regions_*' | wc -l)
           [ "$n" -gt 0 ] || { echo "::error::no region data produced"; exit 1; }
-          rm -rf data && mkdir -p data/ec2 data/rds
-          find artifacts -path '*/ec2/*.json' ! -name 'regions_*' -exec cp {} data/ec2/ \;
-          find artifacts -path '*/rds/*.json' ! -name 'regions_*' -exec cp {} data/rds/ \;
+          rm -rf ec2/data rds/data && mkdir -p ec2/data rds/data
+          find artifacts -path '*/ec2/data/*.json' ! -name 'regions_*' -exec cp {} ec2/data/ \;
+          find artifacts -path '*/rds/data/*.json' ! -name 'regions_*' -exec cp {} rds/data/ \;
           jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
-            $(find artifacts -path '*/ec2/regions_*.json') > data/ec2/regions.json
+            $(find artifacts -path '*/ec2/data/regions_*.json') > ec2/data/regions.json
           jq -c -s '{regions:(map(.regions[0])|sort_by(.code)),generated:(now|todate)}' \
-            $(find artifacts -path '*/rds/regions_*.json') > data/rds/regions.json
-          echo "assembled: $(ls data/ec2 | wc -l) ec2, $(ls data/rds | wc -l) rds files"
+            $(find artifacts -path '*/rds/data/regions_*.json') > rds/data/regions.json
+          echo "assembled $(ls ec2/data | wc -l) ec2, $(ls rds/data | wc -l) rds files"
 
       - name: Validate JSON
         run: |
           set -euo pipefail
-          bad=0
-          for f in $(find data -name '*.json'); do
-            python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" || { echo "::error::invalid $f"; bad=1; }
+          for f in $(find ec2/data rds/data -name '*.json'); do
+            python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" || { echo "::error::invalid $f"; exit 1; }
           done
-          [ "$bad" -eq 0 ] || exit 1
-          echo "validated $(find data -name '*.json' | wc -l) files"
 
       - name: Deploy to S3
         env:
-          BUCKET: ${{ secrets.S3_BUCKET }}
+          B: ${{ secrets.S3_BUCKET }}
         run: |
           set -euo pipefail
-          aws s3 sync data/ "s3://${BUCKET}/data/" --delete \
-            --content-type application/json --cache-control "public, max-age=86400"
-          aws s3 cp index.html "s3://${BUCKET}/index.html" \
-            --content-type "text/html; charset=utf-8" --cache-control "public, max-age=300"
+          # embedded apps: html short-cache, json day-cache, assets long-cache
+          aws s3 sync ec2/data "s3://$B/ec2/data" --delete --content-type application/json --cache-control "public,max-age=86400"
+          aws s3 sync rds/data "s3://$B/rds/data" --delete --content-type application/json --cache-control "public,max-age=86400"
+          aws s3 cp ec2/index.html "s3://$B/ec2/index.html" --content-type "text/html; charset=utf-8" --cache-control "public,max-age=300"
+          aws s3 cp rds/index.html "s3://$B/rds/index.html" --content-type "text/html; charset=utf-8" --cache-control "public,max-age=300"
+          [ -d ec2/assets ] && aws s3 sync ec2/assets "s3://$B/ec2/assets" --cache-control "public,max-age=31536000,immutable" || true
+          aws s3 cp index.html "s3://$B/index.html" --content-type "text/html; charset=utf-8" --cache-control "public,max-age=300"
+          for f in robots.txt; do [ -f "$f" ] && aws s3 cp "$f" "s3://$B/$f" --content-type "text/plain" || true; done
 
       - name: Invalidate CloudFront
         env:
           DIST: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
-        run: |
-          set -euo pipefail
-          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" \
-            --query 'Invalidation.Status' --output text
+        run: aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query 'Invalidation.Status' --output text
