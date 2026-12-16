@@ -67,10 +67,12 @@
   h1 .brand-icon { height: 0.9em; width: auto; }
   .sub { color: var(--muted); font-size: 13px; max-height: 60px; overflow: hidden; transition: max-height .25s ease, opacity .2s ease, margin .25s ease; }
   /* When the table is scrolled, shrink the intro text so the table grows. */
-  header, .sub, .about { will-change: max-height; }
+  header, .sub, .about, footer { will-change: max-height; }
+  footer { max-height: 300px; overflow: hidden; transition: max-height .3s ease, opacity .2s ease, margin .25s ease; }
   body.compact-head header { margin-bottom: 8px; }
   body.compact-head .sub,
-  body.compact-head .about {
+  body.compact-head .about,
+  body.compact-head footer {
     max-height: 0;
     opacity: 0;
     margin-top: 0;
@@ -217,7 +219,7 @@
   .table-scroll table.dataTable tbody td.dt-empty {
     position: static; left: auto; width: auto;
     border-right: none; white-space: normal;
-    padding: 24px 16px; text-align: center !important;
+    padding: 24px 16px; text-align: left !important;
   }
   table.dataTable tbody tr:hover { background: #fafcff !important; }
   table.dataTable thead th, table.dataTable tbody td { text-align: center !important; }
