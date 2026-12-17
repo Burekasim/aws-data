@@ -13,3 +13,8 @@ variable "github_repo" {
   default     = "Burekasim/aws-data"
   description = "owner/repo allowed to assume the deploy role via GitHub OIDC."
 }
+
+variable "alert_email" {
+  type        = string
+  description = "Email for CloudFront cost-guard budget alerts. Set in terraform.tfvars (gitignored) or via TF_VAR_alert_email. Kept out of the public repo."
+}
