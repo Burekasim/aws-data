@@ -1310,6 +1310,9 @@
     const url = hash ? `#${hash}` : window.location.pathname;
     try { history.replaceState(null, "", url); } catch (e) { /* sandboxed */ }
     saveLocal();
+    // replaceState doesn't fire hashchange, so notify the shell (when embedded)
+    // to mirror this state into the top address bar for sharing.
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ awsdataState: 1 }, "*"); } catch (e) { /* cross-origin */ }
   }
 
   // Remember the chooser + filters across visits (independent of the URL hash,

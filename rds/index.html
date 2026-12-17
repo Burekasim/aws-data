@@ -859,9 +859,17 @@
       p.set("instance", currentRow.t);
       const tab = document.querySelector(".modal-tab.active");
       if (tab && tab.dataset.tab !== "options") p.set("tab", tab.dataset.tab);
+      // Purchase-options toggles — record only the ones turned off (all default on).
+      if (!showPU) p.set("pu", "0");
+      if (!showAU) p.set("au", "0");
+      if (!show1y) p.set("y1", "0");
+      if (!show3y) p.set("y3", "0");
     }
     const s = p.toString();
     try { history.replaceState(null, "", s ? `#${s}` : window.location.pathname); } catch (e) { /* sandboxed */ }
+    // replaceState doesn't fire hashchange, so notify the shell (when embedded)
+    // to mirror this state into the top address bar for sharing.
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ awsdataState: 1 }, "*"); } catch (e) { /* cross-origin */ }
   }
   function readURLState() {
     const p = new URLSearchParams(window.location.hash.slice(1));
@@ -2180,6 +2188,11 @@
       if (state.instance) {
         const row = viewRows.find((r) => r.t === state.instance);
         if (row) {
+          // Restore the purchase-options toggles before opening so the options
+          // table renders exactly as shared ("0" means that toggle was off).
+          const setTog = (v, id) => { const on = v !== "0"; $(id).checked = on; return on; };
+          showPU = setTog(state.pu, "togglePU"); showAU = setTog(state.au, "toggleAU");
+          show1y = setTog(state.y1, "toggle1y"); show3y = setTog(state.y3, "toggle3y");
           openDetail(row);
           if (state.tab) showTab(state.tab);
         }

@@ -122,6 +122,12 @@ function attachFrameMirror(){
   writeTopURL();
 }
 frame.addEventListener("load", attachFrameMirror);
+// The embedded apps update their URL via replaceState (no hashchange), so they
+// post a message on every state write — region, filters, opening an instance,
+// switching the detail tab or table view — which we mirror to the top URL.
+window.addEventListener("message", (e)=>{
+  if(e.source === frame.contentWindow && e.data && e.data.awsdataState) writeTopURL();
+});
 
 function showTab(svc, seedHash){
   currentSvc = svc;
