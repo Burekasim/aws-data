@@ -14,6 +14,7 @@ Outputs (in --out dir):
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -40,6 +41,45 @@ def parse_memory(s):
         return float(head)
     except ValueError:
         return None
+
+
+# Families whose name doesn't advertise their CPU vendor. g5 is GPU-named but
+# AMD EPYC-hosted; a1 is the first-gen Graviton with no 'g' variant letter.
+_AMD_FAMILIES = {"g5"}
+_ARM_FAMILIES = {"a1"}
+
+
+def derive_arch(itype):
+    """Fallback CPU arch/vendor from the instance type name when the pricing
+    API omits physicalProcessor. AWS variant letters put 'g' for Graviton and
+    'a' for AMD; everything else is Intel."""
+    m = re.match(r"^([a-z]+)(\d+)([a-z]*)", (itype or "").lower())
+    if not m:
+        return "x86", "Intel"
+    base, gen, variant = m.group(1), m.group(2), m.group(3)
+    fam = f"{base}{gen}"
+    if fam in _ARM_FAMILIES or "g" in variant:
+        return "arm64", "AWS"
+    if fam in _AMD_FAMILIES or "a" in variant:
+        return "x86", "AMD"
+    if base == "mac" and gen == "2":
+        return "arm64", "Apple"
+    return "x86", "Intel"
+
+
+def arch_info(itype, physical_processor):
+    """(arch, mfr) from the authoritative physicalProcessor attribute, falling
+    back to the instance-type name when it's missing."""
+    proc = physical_processor or ""
+    if "Graviton" in proc:
+        return "arm64", "AWS"
+    if "AMD" in proc:
+        return "x86", "AMD"
+    if "Apple" in proc:
+        return "arm64", "Apple"
+    if "Intel" in proc:
+        return "x86", "Intel"
+    return derive_arch(itype)
 
 
 def parse_price(v):
@@ -364,9 +404,12 @@ def build_rows(
             or year_by_family.get(family)
             or MANUAL_FAMILY_YEARS.get(family)
         )
+        arch, mfr = arch_info(itype, attrs.get("physicalProcessor"))
         row = {
             "type": itype,
             "year": year,
+            "arch": arch,
+            "mfr": mfr,
             "vcpu": int(attrs.get("vcpu") or 0),
             "memory": parse_memory(attrs.get("memory")),
             "coremark": COREMARK.get(itype),

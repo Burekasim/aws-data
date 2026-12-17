@@ -49,7 +49,30 @@
     --accent-dark: #e08600;
     --pos: #117a3d;
     --pos-bg: #e7f6ec;
+    --arm: #2d7d6f;
+    --arm-bg: #e3f4f0;
+    --intel: #2b5c93;
+    --intel-bg: #e8f0f9;
+    --amd: #a03c3c;
+    --amd-bg: #fbeaea;
   }
+  .chip {
+    display: inline-block; padding: 1px 7px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .chip.arm { background: var(--arm-bg); color: var(--arm); }
+  .chip.intel { background: var(--intel-bg); color: var(--intel); }
+  .chip.amd { background: var(--amd-bg); color: var(--amd); }
+  /* Segmented control for the Arch filter. */
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    border: none; border-radius: 0; background: var(--card); color: var(--muted);
+    font-size: 12px; font-weight: 600; padding: 5px 11px; cursor: pointer;
+    font-family: inherit; border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .seg button:hover:not(.active) { background: #fff4e0; color: #6e4a00; }
   * { box-sizing: border-box; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -778,6 +801,14 @@
   </div>
   <div class="filters">
     <label>Instance filter: <input type="text" id="familyFilter" placeholder="e.g. t3,t4g,t8i or m5.metal" title="Comma-separated; matches any of the terms"></label>
+    <label>Arch
+      <span class="seg" id="archSeg">
+        <button type="button" data-arch="" class="active">All</button>
+        <button type="button" data-arch="arm64">ARM</button>
+        <button type="button" data-arch="Intel">Intel</button>
+        <button type="button" data-arch="AMD">AMD</button>
+      </span>
+    </label>
     <label>vCPU <input type="text" id="vcpuFilter" placeholder=">= 8"></label>
     <label>RAM <input type="text" id="ramFilter" placeholder=">= 32"></label>
     <label>Year <input type="text" id="yearFilter" placeholder=">= 2023"></label>
@@ -798,6 +829,7 @@
 <table id="grid" class="display compact">
   <colgroup>
     <col style="width:150px"><!-- type -->
+    <col style="width:70px"> <!-- arch -->
     <col style="width:70px"> <!-- year -->
     <col style="width:70px"> <!-- vcpu -->
     <col style="width:80px"> <!-- ram -->
@@ -820,6 +852,7 @@
   <thead>
     <tr>
       <th>Instance Type</th>
+      <th>Arch</th>
       <th>Year</th>
       <th>vCPU</th>
       <th>RAM (GiB)</th>
@@ -1173,6 +1206,8 @@
   const yearFilterEl = document.getElementById("yearFilter");
   const coremarkFilterEl = document.getElementById("coremarkFilter");
   const priceFilterEl = document.getElementById("priceFilter");
+  const archSegEl = document.getElementById("archSeg");
+  let archFilter = "";
 
   const modalEl = document.getElementById("detailModal");
   const modalTitleEl = document.getElementById("modalTitle");
@@ -1283,6 +1318,7 @@
     if (regionSelect.value) params.set("region", regionSelect.value);
     const f = familyFilterEl.value.trim();
     if (f) params.set("filter", f);
+    if (archFilter) params.set("arch", archFilter);
     const v = vcpuFilterEl.value.trim();
     if (v) params.set("vcpu", v);
     const r = ramFilterEl.value.trim();
@@ -1342,6 +1378,7 @@
         os: CURRENT_OS,
         region: regionSelect.value,
         filter: familyFilterEl.value.trim(),
+        arch: archFilter,
         vcpu: vcpuFilterEl.value.trim(),
         ram: ramFilterEl.value.trim(),
         year: yearFilterEl.value.trim(),
@@ -1360,6 +1397,7 @@
     return {
       region: params.get("region"),
       filter: params.get("filter"),
+      arch: params.get("arch"),
       vcpu: params.get("vcpu"),
       ram: params.get("ram"),
       year: params.get("year"),
@@ -1433,6 +1471,8 @@
       writingUrl = true;
       const state = urlState; // modal/options-pane state only comes from the URL
       if (eff.filter != null) familyFilterEl.value = eff.filter;
+      archFilter = ["arm64", "Intel", "AMD"].includes(eff.arch) ? eff.arch : "";
+      syncArchSeg();
       if (eff.vcpu != null) vcpuFilterEl.value = eff.vcpu;
       if (eff.ram != null) ramFilterEl.value = eff.ram;
       if (eff.year != null) yearFilterEl.value = eff.year;
@@ -1541,6 +1581,44 @@
 
   function sortValue(v) { return v == null ? "" : v; }
 
+  // CPU arch/vendor. The data files now carry arch+mfr (from the pricing API's
+  // physicalProcessor); for older data, derive from the type name — AWS variant
+  // letters mark 'g' for Graviton and 'a' for AMD, everything else is Intel.
+  // a1 is the first Graviton with no 'g'; g5 is a lone AMD-hosted GPU family.
+  const AMD_NAMED = new Set(["g5"]);
+  const ARM_NAMED = new Set(["a1"]);
+  function deriveArch(type) {
+    const m = (type || "").toLowerCase().match(/^([a-z]+)(\d+)([a-z]*)/);
+    if (!m) return { arch: "x86", mfr: "Intel" };
+    const base = m[1], gen = m[2], variant = m[3], fam = `${base}${gen}`;
+    if (ARM_NAMED.has(fam) || variant.includes("g")) return { arch: "arm64", mfr: "AWS" };
+    if (AMD_NAMED.has(fam) || variant.includes("a")) return { arch: "x86", mfr: "AMD" };
+    if (base === "mac" && gen === "2") return { arch: "arm64", mfr: "Apple" };
+    return { arch: "x86", mfr: "Intel" };
+  }
+  function archInfo(row) {
+    if (row && row.arch) return { arch: row.arch, mfr: row.mfr || null };
+    return deriveArch(row && row.type);
+  }
+  function archChip(row) {
+    const { arch, mfr } = archInfo(row);
+    if (arch === "arm64") return `<span class="chip arm">${mfr === "Apple" ? "Apple" : "ARM"}</span>`;
+    if (mfr === "AMD") return '<span class="chip amd">AMD</span>';
+    return '<span class="chip intel">Intel</span>';
+  }
+  function archSortKey(row) {
+    const { arch, mfr } = archInfo(row);
+    if (arch === "arm64") return mfr === "Apple" ? "0-Apple" : "1-ARM";
+    if (mfr === "AMD") return "3-AMD";
+    return "2-Intel";
+  }
+  function matchesArch(row) {
+    if (!archFilter) return true;
+    const { arch, mfr } = archInfo(row);
+    if (archFilter === "arm64") return arch === "arm64";
+    return arch !== "arm64" && mfr === archFilter;
+  }
+
   function buildColumns() {
     const priceCol = (field) => ({
       data: field, className: "num",
@@ -1555,6 +1633,11 @@
         data: "type",
         className: "instance-type",
         render: (d, type) => (type === "sort" || type === "type" ? instanceSortKey(d) : d),
+      },
+      {
+        data: null,
+        className: "arch-cell",
+        render: (d, type, row) => (type === "sort" || type === "type" ? archSortKey(row) : archChip(row)),
       },
       {
         data: "year",
@@ -1631,6 +1714,7 @@
     const coremarkPred = parseComparison(coremarkFilterEl.value);
     const pricePred = parseComparison(priceFilterEl.value);
     const filtered = allRows.filter((row) => {
+      if (!matchesArch(row)) return false;
       if (familyTerms.length) {
         const t = row.type.toLowerCase();
         if (!familyTerms.some((term) => t.includes(term))) return false;
@@ -2645,6 +2729,7 @@
       : (row.memory % 1 === 0 ? row.memory.toFixed(0) : row.memory.toFixed(2));
     const cmText = row.coremark == null ? "—" : Math.round(row.coremark).toLocaleString();
     modalMetaEl.innerHTML =
+      `${archChip(row)} · ` +
       `<strong>${row.vcpu}</strong> vCPU · <strong>${memText}</strong> GiB RAM · ` +
       `CoreMark <strong>${cmText}</strong> · ` +
       `On-Demand <strong>${fmtPrice(od)}</strong>` +
@@ -2723,9 +2808,23 @@
   for (const el of NUMERIC_FILTERS) {
     el.addEventListener("input", () => { sanitizeNumeric(el); onFilterInput(); });
   }
+  // Highlight the active Arch segment button.
+  function syncArchSeg() {
+    archSegEl.querySelectorAll("button").forEach((b) =>
+      b.classList.toggle("active", (b.dataset.arch || "") === archFilter));
+  }
+  archSegEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    archFilter = btn.dataset.arch || "";
+    syncArchSeg();
+    onFilterInput();
+  });
   // Reset clears every filter but keeps the selected region and OS.
   document.getElementById("resetFilters").addEventListener("click", () => {
     for (const el of [familyFilterEl, ...NUMERIC_FILTERS]) el.value = "";
+    archFilter = "";
+    syncArchSeg();
     applyFilters();
     writeURLState();
   });
