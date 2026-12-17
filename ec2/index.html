@@ -10,6 +10,7 @@
 </script>
 <!-- End Google Tag Manager -->
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="googlebot" content="noindex, nofollow">
 <title>EC2 pricing — AWS Data by Avi</title>
@@ -734,6 +735,19 @@
     text-align: center;
   }
   .copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Mobile: the desktop single-viewport scroller (fixed 100vh + body
+     overflow:hidden) leaves the table almost no height on a phone. Let the page
+     scroll and give the table its own bounded, touch-scrollable box. */
+  @media (max-width: 640px) {
+    body { padding: 12px; height: auto; min-height: 100dvh; overflow: visible; }
+    header { margin-bottom: 10px; }
+    h1 { font-size: 20px; }
+    .card { padding: 12px; }
+    .controls, .filters { gap: 8px 10px; }
+    select { min-width: 140px; }
+    .table-scroll { flex: none; max-height: 72dvh; -webkit-overflow-scrolling: touch; }
+    .modal-card { width: 96vw !important; max-width: 96vw !important; max-height: 92dvh; }
+  }
 </style>
 </head>
 <body>

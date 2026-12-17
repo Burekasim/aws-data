@@ -10,6 +10,7 @@
 </script>
 <!-- End Google Tag Manager -->
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="googlebot" content="noindex, nofollow">
 <title>RDS &amp; ElastiCache pricing — AWS Data by Avi</title>
@@ -364,6 +365,18 @@
     z-index: 1000; max-width: 90vw; text-align: center;
   }
   .copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Mobile: let the page scroll and give the table its own bounded,
+     touch-scrollable box instead of the desktop fixed-viewport scroller. */
+  @media (max-width: 640px) {
+    body { padding: 12px; height: auto; min-height: 100dvh; overflow: visible; }
+    header { margin-bottom: 10px; }
+    h1 { font-size: 20px; }
+    .card { padding: 12px; }
+    .controls, .filters { gap: 8px 10px; }
+    select { min-width: 140px; }
+    .table-scroll { flex: none; max-height: 72dvh; -webkit-overflow-scrolling: touch; }
+    .modal-card { width: 96vw !important; max-width: 96vw !important; max-height: 92dvh; }
+  }
 </style>
 <style>#svcTabs{display:none!important}</style>
 </head>
