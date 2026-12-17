@@ -80,21 +80,54 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f
 
 <script>
 "use strict";
-// ---------- tabs ----------
-// A changing query param forces the iframe to actually reload on every switch
-// (a hash-only change would not reload, so RDS->ElastiCache would do nothing).
-function frameURL(svc){
-  const b = "v=" + Date.now();
-  if(svc==="ec2")   return "ec2/index.html?" + b;
-  if(svc==="cache") return "rds/index.html?" + b + "#svc=cache";
-  return "rds/index.html?" + b + "#svc=rds";
-}
+// ---------- tabs + shareable URL ----------
+// The embedded apps are same-origin, so the shell can read each iframe's own
+// hash and lift the WHOLE view — active tab, the app's state (region, filters,
+// open instance), and any Ask query — into the top address bar. Sharing that
+// URL reproduces exactly what's on screen. A changing query param (?v=) forces
+// the iframe to actually reload on every tab switch (a hash-only change would
+// not reload, so RDS -> ElastiCache would do nothing).
 const frame = document.getElementById("frame");
 let currentSvc = "ec2";
-function showTab(svc){
+
+// Build an iframe src for a service, optionally seeded with a saved state hash.
+function frameURL(svc, seedHash){
+  const b = "v=" + Date.now();
+  if(svc === "ec2") return "ec2/index.html?" + b + (seedHash ? "#" + seedHash : "");
+  const hp = new URLSearchParams(seedHash || "");
+  hp.set("svc", svc === "cache" ? "cache" : "rds"); // which sub-service the rds app shows
+  return "rds/index.html?" + b + "#" + hp.toString();
+}
+
+// Serialize tab + iframe state (+ Ask query) into the top URL.
+function writeTopURL(){
+  const p = new URLSearchParams();
+  if(currentSvc !== "ec2") p.set("tab", currentSvc);
+  let ih = "";
+  try { ih = frame.contentWindow.location.hash.slice(1); } catch(e){ /* not yet loaded */ }
+  if(ih){
+    const ip = new URLSearchParams(ih);
+    ip.delete("svc"); // the rds app's internal sub-service is represented by `tab`
+    for(const [k, v] of ip) p.set(k, v);
+  }
+  const aq = document.getElementById("askq").value.trim();
+  if(aq && document.getElementById("answer").classList.contains("show")) p.set("q", aq);
+  const s = p.toString();
+  try { history.replaceState(null, "", s ? "#" + s : location.pathname); } catch(e){ /* sandboxed */ }
+}
+
+// Whenever the iframe updates its own hash, mirror it to the top URL.
+function attachFrameMirror(){
+  try { frame.contentWindow.addEventListener("hashchange", writeTopURL); } catch(e){}
+  writeTopURL();
+}
+frame.addEventListener("load", attachFrameMirror);
+
+function showTab(svc, seedHash){
   currentSvc = svc;
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active", b.dataset.svc===svc));
-  frame.src = frameURL(svc);
+  frame.src = frameURL(svc, seedHash);
+  writeTopURL();
 }
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.svc)));
 
@@ -232,9 +265,24 @@ function render(body,{region,type,service,os,regionAssumed,results}){
   body.innerHTML=html;
   const g=body.querySelector("[data-goto]"); if(g) g.addEventListener("click",()=>showTab(g.dataset.goto));
 }
-document.getElementById("askform").addEventListener("submit",e=>{e.preventDefault();const q=document.getElementById("askq").value.trim();if(q)answer(q);});
-document.getElementById("answerClose").addEventListener("click",()=>document.getElementById("answer").classList.remove("show"));
-document.querySelectorAll(".ex a").forEach(a=>a.addEventListener("click",()=>{document.getElementById("askq").value=a.dataset.q;answer(a.dataset.q);}));
+function runAsk(q){ document.getElementById("askq").value=q; answer(q); writeTopURL(); }
+document.getElementById("askform").addEventListener("submit",e=>{e.preventDefault();const q=document.getElementById("askq").value.trim();if(q)runAsk(q);});
+document.getElementById("answerClose").addEventListener("click",()=>{document.getElementById("answer").classList.remove("show");writeTopURL();});
+document.querySelectorAll(".ex a").forEach(a=>a.addEventListener("click",()=>runAsk(a.dataset.q)));
+
+// Restore the full view from the top URL on load: tab, the app's own state, and
+// any Ask query — so a shared link lands on exactly what the sharer saw.
+(function initFromTopURL(){
+  const p = new URLSearchParams(location.hash.slice(1));
+  const tab = p.get("tab") || "ec2";
+  const q = p.get("q");
+  const seed = new URLSearchParams(p.toString());
+  seed.delete("tab"); seed.delete("q");
+  currentSvc = tab;
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active", b.dataset.svc===tab));
+  frame.src = frameURL(tab, seed.toString());
+  if(q) runAsk(q);
+})();
 </script>
 </body>
 </html>
