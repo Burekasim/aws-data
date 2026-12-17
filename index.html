@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- Google Tag Manager -->
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MW7TBFMG"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<!-- End Google Tag Manager -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AWS Data — EC2 · RDS · ElastiCache pricing</title>
@@ -53,11 +61,12 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f
     <button class="tab" data-svc="cache" role="tab">ElastiCache</button>
   </div>
   <form class="ask" id="askform" autocomplete="off">
-    <input id="askq" placeholder="Ask: m5.xlarge on-demand vs 3yr full upfront in Ireland">
+    <input id="askq" placeholder="Ask: m6i.xlarge windows on-demand vs spot in Tel Aviv">
     <button type="submit">Ask</button>
     <div class="answer" id="answer"><span class="close" id="answerClose">×</span><div id="answerBody"></div>
       <div class="ex">Try:
-        <a data-q="price difference for m5.xlarge on-demand vs 3yr full upfront in ireland">m5.xlarge OD vs 3yr All-Upfront, Ireland</a>
+        <a data-q="m6i.xlarge on demand vs spot in il-central-1">m6i.xlarge OD vs Spot, Tel Aviv</a>
+        <a data-q="price difference for m5.xlarge windows on-demand vs 3yr full upfront in ireland">m5.xlarge Windows OD vs 3yr AU, Ireland</a>
         <a data-q="db.r6g.large postgres multi-az on demand in frankfurt">db.r6g.large Postgres Multi-AZ, Frankfurt</a>
         <a data-q="cache.r7g.large redis 1yr all upfront in tokyo">cache.r7g.large Redis 1yr, Tokyo</a>
       </div>
@@ -102,7 +111,8 @@ const REGION_NAMES = {
 };
 const rlabel=c=>{const n=REGION_NAMES[c];return n?c+" · "+n[0]:c;};
 const UP={N:"No-Upfront",P:"Partial",A:"All-Upfront"};
-const OPT={od:{ec2:"od",rds:"od",label:"On-Demand"}};
+const OPT={od:{ec2:"od",rds:"od",label:"On-Demand"},spot:{ec2:"spot",rds:null,label:"Spot"}};
+const OS_LABEL={linux:"Linux",windows:"Windows",rhel:"RHEL",ubuntu:"Ubuntu Pro"};
 for(const t of ["1","3"]) for(const k of ["N","P","A"]){
   OPT["ri"+t+k]  ={ec2:`ri_${t}y_${k}U`,  rds:`ri${t}${k}`, label:`RI ${t}yr ${UP[k]}`};
   OPT["ric"+t+k] ={ec2:`ric_${t}y_${k}U`, rds:null,         label:`Convertible RI ${t}yr ${UP[k]}`};
@@ -110,11 +120,20 @@ for(const t of ["1","3"]) for(const k of ["N","P","A"]){
   OPT["spi"+t+k] ={ec2:`spi_${t}y_${k}U`, rds:null,         label:`EC2 Instance SP ${t}yr ${UP[k]}`};
 }
 const cache={};
-async function getData(svc,region){ // svc: 'ec2' or 'rds' (rds file carries cache rows too)
-  const base = svc==="ec2" ? "ec2/data/" : "rds/data/";
+async function getData(svc,region,os){ // svc: 'ec2' (per-OS) or 'rds' (rds file carries cache rows too)
+  const base = svc==="ec2" ? "ec2/data/"+(os||"linux")+"/" : "rds/data/";
   const key = base+region;
-  if(!cache[key]) cache[key]=fetch(base+region+".json").then(r=>r.ok?r.json():null).catch(()=>null);
+  // A missing file is served the SPA fallback (200 + HTML), so reject anything
+  // that isn't an object with instances/rows — don't let HTML parse as "data".
+  if(!cache[key]) cache[key]=fetch(base+region+".json")
+    .then(r=>r.ok?r.json():null).then(d=>d&&typeof d==="object"&&(d.instances||d.rows)?d:null).catch(()=>null);
   return cache[key];
+}
+function parseOS(q){
+  if(/\bwindows\b|\bwin\b/.test(q)) return "windows";
+  if(/\brhel\b|\bred\s*hat\b/.test(q)) return "rhel";
+  if(/\bubuntu(?:\s*pro)?\b/.test(q)) return "ubuntu";
+  return "linux";
 }
 function parseRegion(q){for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns])if(q.includes(n.toLowerCase()))return c;const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);return m?m[0]:null;}
 function parseType(q){const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);return m?m[0]:null;}
@@ -127,9 +146,10 @@ function clauseSpec(seg){
             : /\bno\s*up[\s-]?front\b|\bnu\b/.test(seg)?"N" : null;
  const up = /up[\s-]?front/.test(seg);
  let product = null;
- if(/\bon[\s-]?demand\b|\bondemand\b|\bo\.?d\b/.test(seg)) product="od";
- else if(/\b(?:ec2\s*)?instance\s*savings?\s*plans?\b|\bspi\b/.test(seg)) product="spi";
- else if(/\b(?:compute\s*)?savings?\s*plans?\b|\bsp\b/.test(seg)) product="sp";
+ if(/\bspot\b/.test(seg)) product="spot";
+ else if(/\bon[\s-]?demand\b|\bondemand\b|\bo\.?d\b/.test(seg)) product="od";
+ else if(/\b(?:ec2\s*)?instance\s*sa\w*v\w*\s*plans?\b|\bspi\b/.test(seg)) product="spi";
+ else if(/\b(?:compute\s*)?sa\w*v\w*\s*plans?\b|\bsp\b/.test(seg)) product="sp";
  else if(/\bconvertible(?:\s*ri)?\b|\bric\b/.test(seg)) product="ric";
  else if(/\breserved(?:\s*instances?)?\b|\bri\b/.test(seg)) product="ri";
  return { product, term, kind, signal: !!(product||term||kind||up), up };
@@ -139,25 +159,29 @@ function clauseSpec(seg){
 function parseOptions(q){
  const specs = q.split(/\s+(?:vs\.?|versus|v\.|compared to|against)\s+/).map(clauseSpec);
  for(const s of specs){ if(!s.product && s.kind && s.up) s.product="ri"; }   // bare "3yr all upfront" => RI
+ const carry=p=>p&&p!=="od"&&p!=="spot"; // only commitment products carry across clauses
  let last=null;
- for(const s of specs){ if(s.product && s.product!=="od") last=s.product; else if(!s.product && s.signal && last) s.product=last; }
+ for(const s of specs){ if(carry(s.product)) last=s.product; else if(!s.product && s.signal && last) s.product=last; }
  let next=null;
- for(let i=specs.length-1;i>=0;i--){ const s=specs[i]; if(s.product && s.product!=="od") next=s.product; else if(!s.product && s.signal && next) s.product=next; }
+ for(let i=specs.length-1;i>=0;i--){ const s=specs[i]; if(carry(s.product)) next=s.product; else if(!s.product && s.signal && next) s.product=next; }
  // carry an explicitly stated term into clauses that omit it ("ri 1yr all vs partial vs no upfront")
  let lt=null; for(const s of specs){ if(s.term) lt=s.term; else if(s.signal && lt) s.term=lt; }
  let nt=null; for(let i=specs.length-1;i>=0;i--){ const s=specs[i]; if(s.term) nt=s.term; else if(s.signal && nt) s.term=nt; }
  const ids=[];
  for(const s of specs){
    if(!s.product) continue;
-   if(s.product==="od"){ if(!ids.includes("od")) ids.push("od"); continue; }
+   if(s.product==="od"||s.product==="spot"){ if(!ids.includes(s.product)) ids.push(s.product); continue; }
    const defTerm = (s.product==="ri"||s.product==="ric") ? "3" : "1";
    const id = s.product + (s.term||defTerm) + (s.kind||"A");
    if(OPT[id] && !ids.includes(id)) ids.push(id);
  }
  return ids;
 }
+// When a type isn't offered, suggest same-size siblings in the same family
+// generation (e.g. m6a.xlarge -> m6i.xlarge, m6g.xlarge).
+function ec2Alts(ec2,type){const p=type.split(".");if(p.length<2)return"";const size=p.slice(1).join(".");const base=p[0].replace(/[a-z]+$/,"");const alts=[...new Set(ec2.instances.filter(i=>i.type.endsWith("."+size)&&i.type.split(".")[0].startsWith(base)&&i.type!==type).map(i=>i.type))].sort().slice(0,3);return alts.length?" — try "+alts.join(", "):"";}
 function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
- if(service==="ec2"){if(!ec2)return{err:"no EC2 data"};const r=ec2.instances.find(i=>i.type===type);if(!r)return{err:type+" not offered here"};return o.ec2&&r[o.ec2]!=null?{v:r[o.ec2]}:{err:"no "+o.label+" rate"};}
+ if(service==="ec2"){if(!ec2)return{err:"couldn't load EC2 prices for this region"};const r=ec2.instances.find(i=>i.type===type);if(!r)return{err:type+" isn't offered in this region"+ec2Alts(ec2,type)};return o.ec2&&r[o.ec2]!=null?{v:r[o.ec2],est:o.ec2==="spot"&&r.spot_est?1:0}:{err:"no "+o.label+" rate"};}
  if(!rds)return{err:"no data"};const k=o.rds;if(!k)return{err:o.label+" is EC2-only"};
  let rows=rds.rows.filter(r=>(service==="cache"?r.svc==="cache":r.svc!=="cache")&&r.t===type);if(!rows.length)return{err:type+" not offered here"};
  const prods=(rds.products||[]).filter(p=>service==="cache"?p.svc==="cache":p.svc==="rds");
@@ -168,7 +192,7 @@ function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
  return c&&c[k]!=null?{v:c[k],eng:eng&&eng.label,dep:c.d,depLabel:(rds.deployment_labels||{})[c.d]}:{err:"no "+o.label+" rate for that engine/deployment"};}
 async function answer(q0){
   const body=document.getElementById("answerBody"); document.getElementById("answer").classList.add("show");
-  const q=q0.toLowerCase(); const region=parseRegion(q)||"us-east-1"; const type0=parseType(q);
+  const q=q0.toLowerCase(); const regionHit=parseRegion(q); const region=regionHit||"us-east-1"; const type0=parseType(q);
   if(!type0){ body.innerHTML='<span class="err">Couldn\'t spot an instance type. Try "m5.xlarge", "db.r6g.large", or "cache.r7g.large".</span>'; return; }
   // service from the type prefix, else from keywords ("rds c5.large", "elasticache r7g.large")
   let service=svcOfType(type0);
@@ -179,15 +203,18 @@ async function answer(q0){
   // normalize the type to the service's naming for lookup (c5.large -> db.c5.large / cache.c5.large)
   const bare=type0.replace(/^(db|cache)\./,"");
   const type = service==="cache" ? "cache."+bare : service==="rds" ? "db."+bare : bare;
-  const [ec2,rds]= await Promise.all([ service==="ec2"?getData("ec2",region):null, service!=="ec2"?getData("rds",region):null ]);
+  const os=parseOS(q);
+  const [ec2,rds]= await Promise.all([ service==="ec2"?getData("ec2",region,os):null, service!=="ec2"?getData("rds",region):null ]);
   const opts=parseOptions(q); const ids=opts.length?opts:["od"];
   const results=ids.map(id=>({label:OPT[id].label, ...resolve(service,type,id,q,ec2,rds)}));
-  render(body,{region,type,service,results});
+  render(body,{region,type,service,os,regionAssumed:!regionHit,results});
 }
-function render(body,{region,type,service,results}){
+function render(body,{region,type,service,os,regionAssumed,results}){
   const svcName={ec2:"EC2",rds:"RDS",cache:"ElastiCache"}[service];
   if(results.every(r=>r.err)){ body.innerHTML=`<span class="err">${results[0].err}.</span>`; return; }
-  let html=`<div><b>${type}</b> · ${svcName} · ${rlabel(region)}`;
+  const osTag = service==="ec2" ? ` · ${OS_LABEL[os]||"Linux"}` : "";
+  const regTag = regionAssumed ? `${rlabel(region)} <span style="opacity:.6">(assumed)</span>` : rlabel(region);
+  let html=`<div><b>${type}</b> · ${svcName}${osTag} · ${regTag}`;
   if(results[0].eng) html+=` · ${results[0].eng}${results[0].depLabel?` · ${results[0].depLabel}`:""}`;
   html+="</div>";
   const valid=results.filter(r=>r.v!=null);
@@ -195,11 +222,11 @@ function render(body,{region,type,service,results}){
     const cheap=valid.reduce((a,b)=>b.v<a.v?b:a), dear=valid.reduce((a,b)=>b.v>a.v?b:a);
     const diff=dear.v-cheap.v,pct=Math.round(diff/dear.v*100);
     html+="<table><tr><th>Option</th><th>$/hr</th><th>$/mo</th><th>$/yr</th></tr>"+
-      results.map(r=>`<tr><th>${r.label}</th><td>${r.v==null?'—':'$'+r.v.toFixed(4)}</td><td>${r.v==null?'—':'$'+Math.round(r.v*730).toLocaleString()}</td><td>${r.v==null?'—':'$'+Math.round(r.v*8760).toLocaleString()}</td></tr>`).join("")+"</table>";
+      results.map(r=>`<tr><th>${r.label}</th><td>${r.v==null?'—':(r.est?'≈':'')+'$'+r.v.toFixed(4)}</td><td>${r.v==null?'—':'$'+Math.round(r.v*730).toLocaleString()}</td><td>${r.v==null?'—':'$'+Math.round(r.v*8760).toLocaleString()}</td></tr>`).join("")+"</table>";
     html+=`<p><span class="big">${cheap.label}</span> saves <span class="good">$${diff.toFixed(4)}/hr (${pct}%)</span> vs ${dear.label} — ~<span class="good">$${Math.round(diff*730).toLocaleString()}/mo</span>, <span class="good">$${Math.round(diff*8760).toLocaleString()}/yr</span> per instance.</p>`;
   } else {
     const r=results[0];
-    html+= r.err?`<p class="err">${r.err}</p>`:`<p><span class="big">$${r.v.toFixed(4)}/hr</span> &nbsp;($${Math.round(r.v*730).toLocaleString()}/mo · $${Math.round(r.v*8760).toLocaleString()}/yr) — ${r.label}</p>`;
+    html+= r.err?`<p class="err">${r.err}</p>`:`<p><span class="big">${r.est?'≈':''}$${r.v.toFixed(4)}/hr</span> &nbsp;($${Math.round(r.v*730).toLocaleString()}/mo · $${Math.round(r.v*8760).toLocaleString()}/yr) — ${r.label}</p>`;
   }
   html+=`<p style="margin:.5em 0 0"><a style="color:#8a5200;cursor:pointer;text-decoration:underline" data-goto="${service}">Open the ${svcName} table →</a></p>`;
   body.innerHTML=html;

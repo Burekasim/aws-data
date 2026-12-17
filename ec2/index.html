@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- Google Tag Manager -->
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MW7TBFMG"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<!-- End Google Tag Manager -->
 <meta charset="UTF-8">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <meta name="googlebot" content="noindex, nofollow">
@@ -165,6 +173,19 @@
   }
   .filters input[type="text"] { width: 180px; }
   .filters input[type="number"] { width: 70px; }
+  .filters #vcpuFilter, .filters #ramFilter, .filters #yearFilter,
+  .filters #coremarkFilter, .filters #priceFilter { width: 90px; }
+  .reset-btn {
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--fg);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .reset-btn:hover { background: var(--border); }
   details.naming-ref {
     background: var(--card);
     border: 1px solid var(--border);
@@ -744,7 +765,8 @@
     <label>RAM <input type="text" id="ramFilter" placeholder=">= 32"></label>
     <label>Year <input type="text" id="yearFilter" placeholder=">= 2023"></label>
     <label>CoreMark <input type="text" id="coremarkFilter" placeholder=">= 50000"></label>
-    <label title="Filters on On-Demand $/hr. e.g. &lt;=1 for up to $1/hr, or &gt;=0.5">On-Demand $/hr <input type="text" id="priceFilter" placeholder="<= 1"></label>
+    <label title="Filters on On-Demand $/hr. e.g. &lt;=1 for up to $1/hr, or &gt;=0.5">On-Demand $/hr <input type="text" id="priceFilter" inputmode="decimal" placeholder="<= 1"></label>
+    <button type="button" id="resetFilters" class="reset-btn" title="Clear all filters (keeps the selected region and OS)">Reset</button>
     <span class="legend">
       Discount color:
       <span class="pct weak">&lt;20%</span>
@@ -1252,6 +1274,9 @@
     if (y) params.set("year", y);
     const cm = coremarkFilterEl.value.trim();
     if (cm) params.set("coremark", cm);
+    const pr = priceFilterEl.value.trim();
+    if (pr) params.set("price", pr);
+    if (CURRENT_OS && CURRENT_OS !== "linux") params.set("os", CURRENT_OS);
     if (currentModalRow && modalEl.classList.contains("open")) {
       params.set("instance", currentModalRow.type);
       const activeTab = document.querySelector(".modal-tab.active");
@@ -1284,6 +1309,30 @@
     const hash = params.toString();
     const url = hash ? `#${hash}` : window.location.pathname;
     try { history.replaceState(null, "", url); } catch (e) { /* sandboxed */ }
+    saveLocal();
+  }
+
+  // Remember the chooser + filters across visits (independent of the URL hash,
+  // so a plain return visit to the page restores the last view).
+  const LS_KEY = "awsDataEc2State";
+  function saveLocal() {
+    if (writingUrl) return;
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        os: CURRENT_OS,
+        region: regionSelect.value,
+        filter: familyFilterEl.value.trim(),
+        vcpu: vcpuFilterEl.value.trim(),
+        ram: ramFilterEl.value.trim(),
+        year: yearFilterEl.value.trim(),
+        coremark: coremarkFilterEl.value.trim(),
+        price: priceFilterEl.value.trim(),
+      }));
+    } catch (e) { /* storage blocked/full — non-fatal */ }
+  }
+  function readLocal() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || null; }
+    catch (e) { return null; }
   }
 
   function readURLState() {
@@ -1295,6 +1344,8 @@
       ram: params.get("ram"),
       year: params.get("year"),
       coremark: params.get("coremark"),
+      price: params.get("price"),
+      os: params.get("os"),
       instance: params.get("instance"),
       tab: params.get("tab"),
       exclude: params.get("exclude"),
@@ -1334,6 +1385,16 @@
 
   async function loadRegions() {
     setStatus("Loading region index…");
+    // Effective base state: an explicit URL hash wins (so a shared link is
+    // reproduced exactly); otherwise fall back to what we remembered locally.
+    const urlState = readURLState();
+    const hasHash = window.location.hash.slice(1).length > 0;
+    const eff = hasHash ? urlState : (readLocal() || urlState);
+    // OS decides which per-OS region index and data files we fetch, so restore
+    // it before the first request.
+    const osPick = ["linux", "windows", "rhel", "ubuntu"].includes(eff.os) ? eff.os : "linux";
+    CURRENT_OS = osPick;
+    document.getElementById("os").value = osPick;
     try {
       const res = await fetch(REGIONS_INDEX(), { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1348,16 +1409,17 @@
         opt.textContent = r.has_sp ? r.code : `${r.code} (no SP data)`;
         regionSelect.appendChild(opt);
       }
-      // Pull stored state out of the URL so a shared link reproduces the view.
+      // Restore chooser + filters from the effective state (URL or local).
       writingUrl = true;
-      const state = readURLState();
-      if (state.filter != null) familyFilterEl.value = state.filter;
-      if (state.vcpu != null) vcpuFilterEl.value = state.vcpu;
-      if (state.ram != null) ramFilterEl.value = state.ram;
-      if (state.year != null) yearFilterEl.value = state.year;
-      if (state.coremark != null) coremarkFilterEl.value = state.coremark;
-      const urlRegion = state.region && regions.some((r) => r.code === state.region)
-        ? state.region
+      const state = urlState; // modal/options-pane state only comes from the URL
+      if (eff.filter != null) familyFilterEl.value = eff.filter;
+      if (eff.vcpu != null) vcpuFilterEl.value = eff.vcpu;
+      if (eff.ram != null) ramFilterEl.value = eff.ram;
+      if (eff.year != null) yearFilterEl.value = eff.year;
+      if (eff.coremark != null) coremarkFilterEl.value = eff.coremark;
+      if (eff.price != null) priceFilterEl.value = eff.price;
+      const urlRegion = eff.region && regions.some((r) => r.code === eff.region)
+        ? eff.region
         : null;
       const pick = urlRegion
         || (regions.some((r) => r.code === DEFAULT_REGION) ? DEFAULT_REGION : regions[0].code);
@@ -2618,17 +2680,35 @@
   document.getElementById("os").addEventListener("change", (e) => {
     CURRENT_OS = e.target.value;
     loadRegion();
+    writeURLState();
   });
   function onFilterInput() {
     applyFilters();
     writeURLState();
   }
+  // vCPU / RAM / Year / CoreMark / On-Demand accept only numeric comparison
+  // input (digits, a decimal point, and the operators < > = -). Strip anything
+  // else on input so letters/symbols can't be typed or pasted in.
+  const NUMERIC_FILTERS = [vcpuFilterEl, ramFilterEl, yearFilterEl, coremarkFilterEl, priceFilterEl];
+  function sanitizeNumeric(el) {
+    const cleaned = el.value.replace(/[^0-9.<>=\- ]/g, "");
+    if (cleaned !== el.value) {
+      const drop = el.value.length - cleaned.length;
+      const pos = Math.max(0, (el.selectionStart || cleaned.length) - drop);
+      el.value = cleaned;
+      try { el.setSelectionRange(pos, pos); } catch (e) { /* unsupported */ }
+    }
+  }
   familyFilterEl.addEventListener("input", onFilterInput);
-  vcpuFilterEl.addEventListener("input", onFilterInput);
-  ramFilterEl.addEventListener("input", onFilterInput);
-  yearFilterEl.addEventListener("input", onFilterInput);
-  coremarkFilterEl.addEventListener("input", onFilterInput);
-  priceFilterEl.addEventListener("input", onFilterInput);
+  for (const el of NUMERIC_FILTERS) {
+    el.addEventListener("input", () => { sanitizeNumeric(el); onFilterInput(); });
+  }
+  // Reset clears every filter but keeps the selected region and OS.
+  document.getElementById("resetFilters").addEventListener("click", () => {
+    for (const el of [familyFilterEl, ...NUMERIC_FILTERS]) el.value = "";
+    applyFilters();
+    writeURLState();
+  });
   document.getElementById("modalClose").addEventListener("click", closeDetail);
   modalEl.addEventListener("click", (e) => {
     if (e.target.matches("[data-close]")) closeDetail();
