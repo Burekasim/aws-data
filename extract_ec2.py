@@ -87,6 +87,13 @@ def process_ec2(raw):
             continue
         if attrs.get("licenseModel") not in (None, "", "No License required"):
             continue
+        # Capacity Block for ML reservations (p4d/p5/p6/trn…) publish a
+        # separate SKU whose operation code ends in ":CB" (e.g.
+        # "RunInstances:0010:CB"). It otherwise looks like a normal On-Demand
+        # record but is priced at only the per-OS software fee, so ingesting it
+        # creates a bogus duplicate row that sorts as the "cheapest". Skip it.
+        if (attrs.get("operation") or "").endswith(":CB"):
+            continue
         sku = product.get("sku")
         if not sku:
             continue
@@ -371,6 +378,20 @@ def build_rows(
             v = src.get(src_key)
             row[out_key] = round(v, 6) if v is not None else None
         rows.append(row)
+    # A region/OS should never list the same instance type twice. A duplicate
+    # means a stray SKU variant (e.g. a Capacity Block row) slipped through the
+    # filters, so fail loudly rather than ship both — one of them is wrong.
+    seen = {}
+    dups = []
+    for r in rows:
+        t = r["type"]
+        if t in seen:
+            dups.append((t, seen[t], r["od"]))
+        else:
+            seen[t] = r["od"]
+    if dups:
+        detail = ", ".join(f"{t} (${a} vs ${b})" for t, a, b in dups)
+        raise ValueError(f"duplicate instance type(s) for {OS_WANT}: {detail}")
     rows.sort(key=lambda r: (r["type"] or ""))
     return rows
 
