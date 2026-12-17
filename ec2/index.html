@@ -800,7 +800,6 @@
     <col style="width:80px"> <!-- ram -->
     <col style="width:110px"><!-- coremark -->
     <col style="width:100px"><!-- od -->
-    <col style="width:95px"><col style="width:70px"><!-- spot $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y NU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y PU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- sp 1y AU $/% -->
@@ -813,6 +812,7 @@
     <col style="width:95px"><col style="width:70px"><!-- ri 3y NU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- ri 3y PU $/% -->
     <col style="width:95px"><col style="width:70px"><!-- ri 3y AU $/% -->
+    <col style="width:95px"><col style="width:70px"><!-- spot $/% -->
   </colgroup>
   <thead>
     <tr>
@@ -822,7 +822,6 @@
       <th>RAM (GiB)</th>
       <th>CoreMark</th>
       <th>On-Demand $/hr</th>
-      <th>Spot $/hr</th><th>Spot %</th>
       <th>SP 1y NU $/hr</th><th>SP 1y NU %</th>
       <th>SP 1y PU $/hr</th><th>SP 1y PU %</th>
       <th>SP 1y AU $/hr</th><th>SP 1y AU %</th>
@@ -835,6 +834,7 @@
       <th>RI 3y NU $/hr</th><th>RI 3y NU %</th>
       <th>RI 3y PU $/hr</th><th>RI 3y PU %</th>
       <th>RI 3y AU $/hr</th><th>RI 3y AU %</th>
+      <th>Spot $/hr</th><th>Spot %</th>
     </tr>
   </thead>
   <tbody></tbody>
@@ -1570,13 +1570,6 @@
           : (d == null ? "" : d)),
       },
       priceCol("od"),
-      { // Spot: Ubuntu Pro is derived (Linux spot + subscription fee) -> mark with ≈
-        data: "spot", className: "num",
-        render: (d, type, row) => (type === "sort" || type === "type")
-          ? sortValue(d)
-          : (d == null ? '<span class="empty">—</span>' : `${row.spot_est ? "≈" : ""}$${d.toFixed(4)}`),
-      },
-      pctCol("spot_pct"),
       priceCol("sp_1y_NU"), pctCol("sp_1y_NU_pct"),
       priceCol("sp_1y_PU"), pctCol("sp_1y_PU_pct"),
       priceCol("sp_1y_AU"), pctCol("sp_1y_AU_pct"),
@@ -1589,6 +1582,13 @@
       priceCol("ri_3y_NU"), pctCol("ri_3y_NU_pct"),
       priceCol("ri_3y_PU"), pctCol("ri_3y_PU_pct"),
       priceCol("ri_3y_AU"), pctCol("ri_3y_AU_pct"),
+      { // Spot: Ubuntu Pro is derived (Linux spot + subscription fee) -> mark with ≈
+        data: "spot", className: "num",
+        render: (d, type, row) => (type === "sort" || type === "type")
+          ? sortValue(d)
+          : (d == null ? '<span class="empty">—</span>' : `${row.spot_est ? "≈" : ""}$${d.toFixed(4)}`),
+      },
+      pctCol("spot_pct"),
     ];
   }
 
