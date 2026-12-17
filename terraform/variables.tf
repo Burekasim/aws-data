@@ -4,8 +4,8 @@ variable "domain_name" {
 }
 
 variable "hosted_zone_id" {
-  type    = string
-  default = "REDACTED-ZONE-ID" # avi.co.il
+  type        = string
+  description = "Route 53 hosted zone ID for the domain. Set in terraform.tfvars (gitignored) or via TF_VAR_hosted_zone_id."
 }
 
 variable "github_repo" {
