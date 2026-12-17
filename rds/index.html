@@ -173,7 +173,7 @@
      flex context defeats the sticky <thead>. Flatten them to plain blocks. */
   .table-scroll .dt-container,
   .table-scroll .dt-layout-row,
-  .table-scroll .dt-layout-cell { display: block !important; margin: 0 !important; width: 100%; }
+  .table-scroll .dt-layout-cell { display: block !important; margin: 0 !important; width: max-content; min-width: 100%; }
   table.dataTable { font-size: 12px; border-collapse: separate !important; border-spacing: 0; }
   table.dataTable thead th {
     white-space: nowrap;

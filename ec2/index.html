@@ -281,7 +281,11 @@
   .table-scroll .dt-layout-cell {
     display: block !important;
     margin: 0 !important;
-    width: 100%;
+    /* Size to the table (not the container) so horizontal scroll reaches the
+       true last column with no trailing gap; min-width keeps it filling the
+       panel when the table is narrower than the viewport. */
+    width: max-content;
+    min-width: 100%;
   }
   .dataTables_wrapper { padding: 0 !important; }
   table.dataTable {
