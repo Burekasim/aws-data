@@ -1,14 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!-- Google Tag Manager -->
-<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MW7TBFMG"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-</script>
-<!-- End Google Tag Manager -->
+<!-- Analytics: GA4 via /analytics.js (search, filters, time-per-section) -->
+<script src="/analytics.js" defer></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AWS Data — EC2 · RDS · ElastiCache pricing</title>
@@ -122,8 +116,13 @@ function writeTopURL(){
   try { ih = frame.contentWindow.location.hash.slice(1); } catch(e){ /* not yet loaded */ }
   if(ih){
     const ip = new URLSearchParams(ih);
-    ip.delete("svc"); // the rds app's internal sub-service is represented by `tab`
-    for(const [k, v] of ip) p.set(k, v);
+    ip.delete("svc"); // the rds app's internal sub-service is represented by the top-level `tab`
+    for(const [k, v] of ip){
+      // The embedded app's own `tab` is the instance-detail sub-tab (e.g. Compare
+      // regions); surface it as `dt` so it can't clobber the top-level service `tab`.
+      if(k === "tab") p.set("dt", v);
+      else p.set(k, v);
+    }
   }
   const aq = document.getElementById("askq").value.trim();
   if(aq && document.getElementById("answer").classList.contains("show")) p.set("q", aq);
@@ -295,10 +294,13 @@ document.querySelectorAll(".ex a").forEach(a=>a.addEventListener("click",()=>run
 // any Ask query — so a shared link lands on exactly what the sharer saw.
 (function initFromTopURL(){
   const p = new URLSearchParams(location.hash.slice(1));
-  const tab = p.get("tab") || "ec2";
+  let tab = p.get("tab") || "ec2";
+  if(tab !== "rds" && tab !== "cache") tab = "ec2"; // only these name a service; anything else = ec2
   const q = p.get("q");
   const seed = new URLSearchParams(p.toString());
   seed.delete("tab"); seed.delete("q");
+  // `dt` is the embedded app's instance-detail sub-tab — hand it back as `tab`.
+  if(seed.has("dt")){ seed.set("tab", seed.get("dt")); seed.delete("dt"); }
   currentSvc = tab;
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active", b.dataset.svc===tab));
   frame.src = frameURL(tab, seed.toString());
