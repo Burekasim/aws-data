@@ -153,6 +153,37 @@
     font-family: inherit;
   }
   select { min-width: 220px; }
+  /* Region combobox: continent-grouped, type-to-filter. */
+  .combo { position: relative; display: inline-block; }
+  #regionSearch {
+    padding: 8px 12px; font-size: 14px; border-radius: 6px;
+    border: 1px solid var(--border); background: #fff; font-family: inherit;
+    min-width: 240px; color: var(--fg);
+  }
+  #regionSearch:disabled { opacity: .6; }
+  #regionSearch:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .combo-menu {
+    position: absolute; z-index: 60; top: calc(100% + 4px); left: 0;
+    min-width: 280px; max-height: 340px; overflow-y: auto;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.14); padding: 4px;
+  }
+  .combo-menu[hidden] { display: none; }
+  .combo-group {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--muted); padding: 8px 10px 3px;
+  }
+  .combo-item {
+    display: flex; justify-content: space-between; gap: 16px; align-items: baseline;
+    padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .combo-item .code { font-weight: 600; }
+  .combo-item .loc { color: var(--muted); font-size: .9em; }
+  .combo-item:hover, .combo-item.active { background: var(--accent); color: #fff; }
+  .combo-item:hover .loc, .combo-item.active .loc { color: #fff; opacity: .9; }
+  .combo-item.nosp .code::after { content: " · no SP"; font-weight: 400; font-size: .85em; color: var(--muted); }
+  .combo-item.nosp:hover .code::after, .combo-item.nosp.active .code::after { color: #fff; }
+  .combo-empty { padding: 10px; color: var(--muted); font-size: 13px; }
   button {
     background: var(--accent);
     color: white;
@@ -782,8 +813,12 @@
 
 <div class="card">
   <div class="controls">
-    <label for="region">Region</label>
-    <select id="region" disabled><option>Loading regions…</option></select>
+    <label for="regionSearch">Region</label>
+    <div class="combo" id="regionCombo">
+      <input id="regionSearch" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="regionMenu" aria-autocomplete="list" placeholder="Loading regions…" disabled>
+      <div class="combo-menu" id="regionMenu" role="listbox" hidden></div>
+    </div>
+    <select id="region" hidden disabled><option>Loading regions…</option></select>
     <label for="os">Operating system</label>
     <select id="os">
       <option value="linux">Linux</option>
@@ -926,6 +961,14 @@
             <select id="optionsView">
               <option value="chart">Chart</option>
               <option value="table">Table</option>
+            </select>
+          </label>
+        </div>
+        <div class="toggle-group">
+          <label>Cost
+            <select id="priceUnit">
+              <option value="hr">Hourly</option>
+              <option value="yr">Yearly</option>
             </select>
           </label>
         </div>
@@ -1192,6 +1235,72 @@
   };
 
   const regionSelect = document.getElementById("region");
+
+  // ── Region combobox ───────────────────────────────────────────────────────
+  // A continent-grouped, type-to-filter overlay on the native <select>, which
+  // stays hidden and remains the source of truth (every other code path still
+  // reads/writes regionSelect.value and its change event). Typing "us-ea" filters
+  // the list to matching regions; items are grouped by continent.
+  const regionSearch = document.getElementById("regionSearch");
+  const regionMenu = document.getElementById("regionMenu");
+  let comboOpen = false, comboActive = -1, comboFiltered = [], regionMeta = [];
+  const regionLabel = (code) => { const loc = REGION_LOCATIONS[code]; return loc ? `${code} · ${loc}` : code; };
+  function buildRegionMeta() {
+    regionMeta = Array.from(regionSelect.options).map((o) => ({
+      code: o.value, noSP: /no SP/.test(o.textContent),
+      loc: REGION_LOCATIONS[o.value] || "", continent: continentOf(o.value),
+    }));
+  }
+  function renderRegionMenu(q) {
+    const needle = (q || "").trim().toLowerCase();
+    comboFiltered = regionMeta.filter((r) => !needle
+      || r.code.toLowerCase().includes(needle) || r.loc.toLowerCase().includes(needle)
+      || r.continent.toLowerCase().includes(needle));
+    comboActive = comboFiltered.length ? 0 : -1;
+    if (!comboFiltered.length) { regionMenu.innerHTML = '<div class="combo-empty">No region matches.</div>'; return; }
+    let html = "", lastCont = null;
+    comboFiltered.forEach((r, i) => {
+      if (r.continent !== lastCont) { html += `<div class="combo-group">${r.continent}</div>`; lastCont = r.continent; }
+      html += `<div class="combo-item${r.noSP ? " nosp" : ""}${i === comboActive ? " active" : ""}" role="option" data-code="${r.code}"><span class="code">${r.code}</span><span class="loc">${r.loc}</span></div>`;
+    });
+    regionMenu.innerHTML = html;
+  }
+  function openCombo() {
+    if (regionSearch.disabled) return;
+    buildRegionMeta(); comboOpen = true; regionMenu.hidden = false;
+    regionSearch.setAttribute("aria-expanded", "true");
+    renderRegionMenu(regionSearch.value);
+  }
+  function closeCombo() {
+    comboOpen = false; regionMenu.hidden = true;
+    regionSearch.setAttribute("aria-expanded", "false");
+    regionSearch.value = regionLabel(regionSelect.value);
+  }
+  function pickRegion(code) {
+    if (!code) { closeCombo(); return; }
+    const changed = code !== regionSelect.value;
+    regionSelect.value = code; closeCombo();
+    if (changed) regionSelect.dispatchEvent(new Event("change"));
+  }
+  function moveComboActive(d) {
+    if (!comboFiltered.length) return;
+    comboActive = (comboActive + d + comboFiltered.length) % comboFiltered.length;
+    const items = regionMenu.querySelectorAll(".combo-item");
+    items.forEach((el, i) => el.classList.toggle("active", i === comboActive));
+    if (items[comboActive]) items[comboActive].scrollIntoView({ block: "nearest" });
+  }
+  regionSearch.addEventListener("focus", () => { regionSearch.value = ""; openCombo(); });
+  regionSearch.addEventListener("input", () => { if (!comboOpen) openCombo(); else renderRegionMenu(regionSearch.value); });
+  regionSearch.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); if (!comboOpen) openCombo(); else moveComboActive(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); moveComboActive(-1); }
+    else if (e.key === "Enter") { if (comboOpen && comboActive >= 0) { e.preventDefault(); pickRegion(comboFiltered[comboActive].code); } }
+    else if (e.key === "Escape") { closeCombo(); regionSearch.blur(); }
+  });
+  regionSearch.addEventListener("blur", () => setTimeout(() => { if (comboOpen) closeCombo(); }, 120));
+  regionMenu.addEventListener("mousedown", (e) => { const it = e.target.closest(".combo-item"); if (it) { e.preventDefault(); pickRegion(it.dataset.code); } });
+  // Keep the input label in sync when the region changes programmatically (shared links, nav).
+  function syncRegionInput() { if (!comboOpen) regionSearch.value = regionLabel(regionSelect.value); }
   const statusEl = document.getElementById("status");
   const generatedEl = document.getElementById("generated");
   const familyFilterEl = document.getElementById("familyFilter");
@@ -1215,6 +1324,16 @@
   const toggleFlexibleEl = document.getElementById("toggleFlexible");
   const toggleStandardEl = document.getElementById("toggleStandard");
   const optionsViewEl = document.getElementById("optionsView");
+  const priceUnitEl = document.getElementById("priceUnit");
+  // Hourly ↔ yearly display for the options pane. The underlying prices stay
+  // hourly; only the labels/axis/table change (yearly = hourly × 8760).
+  let priceUnit = "hr";
+  const HOURS_PER_YEAR = 8760;
+  function fmtUnit(v) {
+    if (v == null) return "—";
+    return priceUnit === "yr" ? `$${Math.round(v * HOURS_PER_YEAR).toLocaleString()}/yr` : `$${v.toFixed(4)}/hr`;
+  }
+  const unitColLabel = () => (priceUnit === "yr" ? "$/yr" : "$/hr");
   const optionsChartWrapEl = document.getElementById("optionsChartWrap");
   const optionsTableEl = document.getElementById("optionsTable");
   const optionsTableToolsEl = document.getElementById("optionsTableTools");
@@ -1344,6 +1463,7 @@
       // and whether Filter is narrowing the table to them — so a shared link
       // reproduces exactly what's on screen.
       if (optionsView === "table") params.set("view", "table");
+      if (priceUnit === "yr") params.set("unit", "yr");
       if (optionsSelected.size) params.set("sel", Array.from(optionsSelected).join(","));
       if (optionsFiltered) params.set("filt", "1");
       if (hiddenGenDatasets.size) {
@@ -1403,6 +1523,7 @@
       exclude: params.get("exclude"),
       hide: params.get("hide"),
       view: params.get("view"),
+      unit: params.get("unit"),
       sel: params.get("sel"),
       filt: params.get("filt"),
       pu: params.get("pu"),
@@ -1479,6 +1600,9 @@
         || (regions.some((r) => r.code === DEFAULT_REGION) ? DEFAULT_REGION : regions[0].code);
       regionSelect.value = pick;
       regionSelect.disabled = false;
+      regionSearch.disabled = false;
+      regionSearch.placeholder = "Search region…";
+      syncRegionInput();
       writingUrl = false;
       if (data.generated) generatedEl.textContent = ` Data generated ${data.generated}.`;
       setStatus(`${regions.length} region(s) available.`);
@@ -1500,6 +1624,8 @@
           }
           // Restore the options-tab table view, selection and filter.
           optionsView = state.view === "table" ? "table" : "chart";
+          priceUnit = state.unit === "yr" ? "yr" : "hr";
+          priceUnitEl.value = priceUnit;
           optionsViewEl.value = optionsView;
           optionsSelected = state.sel
             ? new Set(state.sel.split(",").filter(Boolean))
@@ -2545,7 +2671,7 @@
       data: {
         labels,
         datasets: [{
-          label: "Effective $/hr",
+          label: `Effective ${unitColLabel()}`,
           data: prices,
           backgroundColor: colors,
           borderWidth: 0,
@@ -2565,16 +2691,16 @@
                 const price = ctx.parsed.x;
                 const pct = discounts[ctx.dataIndex];
                 return pct > 0
-                  ? `$${price.toFixed(4)}/hr — ${pct.toFixed(1)}% off`
-                  : `$${price.toFixed(4)}/hr (baseline)`;
+                  ? `${fmtUnit(price)} — ${pct.toFixed(1)}% off`
+                  : `${fmtUnit(price)} (baseline)`;
               },
             },
           },
         },
         scales: {
           x: {
-            title: { display: true, text: "Effective hourly cost (USD)" },
-            ticks: { callback: (v) => `$${v}` },
+            title: { display: true, text: priceUnit === "yr" ? "Effective yearly cost (USD)" : "Effective hourly cost (USD)" },
+            ticks: { callback: (v) => priceUnit === "yr" ? `$${Math.round(v * HOURS_PER_YEAR).toLocaleString()}` : `$${v}` },
             grid: { color: "#eee" },
           },
           y: {
@@ -2606,7 +2732,7 @@
       return `<tr data-field="${o.field}"${cls ? ` class="${cls}"` : ""}>`
         + `<th class="opt-name"><span class="swatch" style="background:${o.color}"></span>${o.label}</th>`
         + `<td>${GROUP_LABELS[o.group] || o.group}</td>`
-        + `<td>${fmtPrice(o.price)}</td>`
+        + `<td>${fmtUnit(o.price)}</td>`
         + `<td>${pctCell}</td>`
         + "</tr>";
     };
@@ -2618,7 +2744,7 @@
     optionsTableEl.innerHTML =
       '<table class="cm-table opt-table"><thead><tr>'
       + '<th class="opt-name">Purchasing option</th><th>Category</th>'
-      + '<th>Effective $/hr</th><th>% off On-Demand</th>'
+      + `<th>Effective ${unitColLabel()}</th><th>% off On-Demand</th>`
       + `</tr></thead><tbody>${body}</tbody></table>`;
     // The pinned row sticks right below the (also-sticky) header, so its offset
     // must equal the header's rendered height — measure it and expose it.
@@ -2641,6 +2767,12 @@
 
   optionsViewEl.addEventListener("change", () => {
     optionsView = optionsViewEl.value;
+    renderOptionsChart();
+    writeURLState();
+  });
+
+  priceUnitEl.addEventListener("change", () => {
+    priceUnit = priceUnitEl.value === "yr" ? "yr" : "hr";
     renderOptionsChart();
     writeURLState();
   });
@@ -2750,6 +2882,7 @@
   async function loadRegion() {
     const region = regionSelect.value;
     if (!region) return;
+    syncRegionInput();
     regionSelect.disabled = true;
     try {
       setStatus(`Loading ${region}…`);
