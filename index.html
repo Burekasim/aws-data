@@ -168,7 +168,7 @@ const UP={N:"No-Upfront",P:"Partial",A:"All-Upfront"};
 const OPT={od:{ec2:"od",rds:"od",label:"On-Demand"},spot:{ec2:"spot",rds:null,label:"Spot"}};
 const OS_LABEL={linux:"Linux",windows:"Windows",rhel:"RHEL",ubuntu:"Ubuntu Pro"};
 for(const t of ["1","3"]) for(const k of ["N","P","A"]){
-  OPT["ri"+t+k]  ={ec2:`ri_${t}y_${k}U`,  rds:`ri${t}${k}`, label:`RI ${t}yr ${UP[k]}`};
+  OPT["ri"+t+k]  ={ec2:`ri_${t}y_${k}U`,  rds:`ri${t}${k}`, label:`Standard RI ${t}yr ${UP[k]}`};
   OPT["ric"+t+k] ={ec2:`ric_${t}y_${k}U`, rds:null,         label:`Convertible RI ${t}yr ${UP[k]}`};
   OPT["sp"+t+k]  ={ec2:`sp_${t}y_${k}U`,  rds:null,         label:`Compute SP ${t}yr ${UP[k]}`};
   OPT["spi"+t+k] ={ec2:`spi_${t}y_${k}U`, rds:null,         label:`EC2 Instance SP ${t}yr ${UP[k]}`};
@@ -226,7 +226,7 @@ function svcOfType(t){return t.startsWith("cache.")?"cache":t.startsWith("db.")?
 // a region alias, an OS/engine, a pricing-model keyword, or a filler word. Surfaced
 // to the user so a misread ("...in frankfrut on tuesdays") is visible, not silent.
 const ASK_STOP=new Set(("a an the of in on at to for from vs vs. versus v v. compared comparison compare against and or with how much is are be it what whats price prices cost costs costing pricing rate rates per hour hourly month monthly year yearly annual annually show me tell get give please difference between spend running run each both me my i").split(/\s+/));
-const ASK_VOCAB=new Set(("od ondemand on demand on-demand spot reserved ri convertible ric savings savingsplan savingsplans sp spi compute instance 1yr 3yr yr y year years all full partial no upfront au pu nu multi az multiaz cluster windows win linux rhel redhat red hat ubuntu pro postgres postgresql mysql mariadb aurora oracle sqlserver mssql sql server db2 redis valkey memcached memcache elasticache elasti rds ec2 cache").split(/\s+/));
+const ASK_VOCAB=new Set(("od ondemand on demand on-demand spot reserved ri standard convertible ric savings savingsplan savingsplans sp spi compute instance 1yr 3yr yr y year years all full partial no upfront au pu nu multi az multiaz cluster windows win linux rhel redhat red hat ubuntu pro postgres postgresql mysql mariadb aurora oracle sqlserver mssql sql server db2 redis valkey memcached memcache elasticache elasti rds ec2 cache").split(/\s+/));
 function ignoredWords(q,{type0,regionPhrase,osList}){
   const ok=new Set([...ASK_STOP,...ASK_VOCAB]);
   for(const ns of Object.values(REGION_NAMES))for(const n of ns)n.toLowerCase().split(/\s+/).forEach(w=>ok.add(w));
