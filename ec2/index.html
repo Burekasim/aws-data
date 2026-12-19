@@ -924,10 +924,7 @@
     &nbsp;·&nbsp; CoreMark scores: <a href="https://github.com/vantage-sh/ec2instances.info/blob/main/scraper/aws/ec2/extras/manually_fetched_data.json" target="_blank" rel="noopener noreferrer">vantage-sh/ec2instances.info</a>
   </div>
   <div class="built-by">
-    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>.
-  </div>
-  <div class="built-by">
-    Other useful sites by Avi: <a href="https://whereismyinstance.com" target="_blank" rel="noopener noreferrer">whereismyinstance.com</a>
+    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>. &nbsp;·&nbsp; Other useful sites by Avi: <a href="https://whereismyinstance.com" target="_blank" rel="noopener noreferrer">whereismyinstance.com</a>
   </div>
 </footer>
 
@@ -1119,7 +1116,7 @@
     "me-south-1": "Middle East (Bahrain)",
     "me-central-1": "Middle East (UAE)",
     "il-central-1": "Israel (Tel Aviv)",
-    "af-south-1": "Africa (Cape Town)",
+    "af-south-1": "South Africa (Cape Town)",
   };
 
   // Continent/geographic grouping derived from the region-code prefix, used to
@@ -1136,7 +1133,7 @@
       case "ap": return "Asia Pacific";
       case "me": return "Middle East";
       case "il": return "Middle East";
-      case "af": return "South Africa";
+      case "af": return "Africa";
       default:   return "Other";
     }
   }
@@ -1150,7 +1147,7 @@
     "Europe":        "rgba(225, 90, 90, 0.10)",
     "Asia Pacific":  "rgba(210, 180, 40, 0.14)",
     "Middle East":   "rgba(150, 120, 80, 0.14)",
-    "South Africa":  "rgba(90, 170, 90, 0.12)",
+    "Africa":        "rgba(90, 170, 90, 0.12)",
     "Other":         "rgba(140, 140, 140, 0.10)",
   };
 
@@ -1163,7 +1160,7 @@
     "Europe":        "EU",
     "Asia Pacific":  "AP",
     "Middle East":   "ME",
-    "South Africa":  "ZA",
+    "Africa":        "AF",
     "Other":         "",
   };
 
@@ -1247,7 +1244,7 @@
   const regionSearch = document.getElementById("regionSearch");
   const regionMenu = document.getElementById("regionMenu");
   let comboOpen = false, comboActive = -1, comboFiltered = [], regionMeta = [];
-  const locOf = (code) => (typeof CC !== "undefined" && CC[code]) || REGION_LOCATIONS[code] || "";
+  const locOf = (code) => REGION_LOCATIONS[code] || "";
   const regionLabel = (code) => { const loc = locOf(code); return loc ? `${code} · ${loc}` : code; };
   function buildRegionMeta() {
     regionMeta = Array.from(regionSelect.options).map((o) => ({

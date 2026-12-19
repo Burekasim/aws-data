@@ -236,7 +236,10 @@
   table.dataTable thead tr.grouprow th::before,
   table.dataTable thead tr.grouprow th::after { display: none !important; }
   table.dataTable thead tr.grouprow th { pointer-events: none; }
-  table.dataTable thead tr.colrow th { top: 26px !important; }
+  /* The column-header row sticks directly below the group row; its offset is
+     pinned to the group row's real rendered height (measured in JS) so no body
+     content shows through a gap. Falls back to 26px before the first measure. */
+  table.dataTable thead tr.colrow th { top: var(--grouprow-h, 26px) !important; }
   table.dataTable tbody td { padding: 5px 10px; border-bottom: 1px solid #f0f0f0; }
   table.dataTable thead th, table.dataTable tbody td { border-right: 1px solid #ececec; }
   table.dataTable thead th:last-child, table.dataTable tbody td:last-child { border-right: none; }
@@ -511,10 +514,7 @@
     Launch years: <a href="https://instancetyp.es/" target="_blank" rel="noopener noreferrer">instancetyp.es</a>
   </div>
   <div class="built-by">
-    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>.
-  </div>
-  <div class="built-by">
-    Other useful sites by Avi: <a href="https://whereismyinstance.com" target="_blank" rel="noopener noreferrer">whereismyinstance.com</a>
+    Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>. &nbsp;·&nbsp; Other useful sites by Avi: <a href="https://whereismyinstance.com" target="_blank" rel="noopener noreferrer">whereismyinstance.com</a>
   </div>
 </footer>
 
@@ -700,7 +700,7 @@
     "ap-southeast-4": "Asia Pacific (Melbourne)", "ap-southeast-5": "Asia Pacific (Malaysia)",
     "ap-southeast-6": "Asia Pacific (New Zealand)", "ap-southeast-7": "Asia Pacific (Thailand)",
     "me-south-1": "Middle East (Bahrain)", "me-central-1": "Middle East (UAE)",
-    "il-central-1": "Israel (Tel Aviv)", "af-south-1": "Africa (Cape Town)",
+    "il-central-1": "Israel (Tel Aviv)", "af-south-1": "South Africa (Cape Town)",
   };
   const CONTINENT_COLORS = {
     us: "rgba(56,135,190,.10)", ca: "rgba(120,80,200,.10)", mx: "rgba(220,140,40,.10)",
@@ -736,13 +736,13 @@
     switch (code.split("-")[0]) {
       case "us": return "United States"; case "ca": return "Canada"; case "mx": return "Mexico";
       case "sa": return "South America"; case "eu": return "Europe"; case "ap": return "Asia Pacific";
-      case "me": return "Middle East"; case "il": return "Middle East"; case "af": return "South Africa";
+      case "me": return "Middle East"; case "il": return "Middle East"; case "af": return "Africa";
       default: return "Other";
     }
   }
   const regionSearch = $("regionSearch"), regionMenu = $("regionMenu");
   let comboOpen = false, comboActive = -1, comboFiltered = [], regionMeta = [];
-  const locOf = (code) => (typeof CC !== "undefined" && CC[code]) || REGION_LOCATIONS[code] || "";
+  const locOf = (code) => REGION_LOCATIONS[code] || "";
   const regionLabel = (code) => { const loc = locOf(code); return loc ? `${code} · ${loc}` : code; };
   function buildRegionMeta() {
     regionMeta = Array.from(regionSelect.options).map((o) => ({
@@ -1186,6 +1186,13 @@
       th.colSpan = run.span;
       groupRow.appendChild(th);
     }
+    // Pin the column row's sticky offset to this group row's actual height, so
+    // the two header rows stay flush and no scrolled content shows between them.
+    requestAnimationFrame(() => {
+      const h = groupRow.offsetHeight;
+      const grid = document.getElementById("grid");
+      if (h && grid) grid.style.setProperty("--grouprow-h", `${h}px`);
+    });
   }
 
   /** Hide arch buttons that would match nothing here.
