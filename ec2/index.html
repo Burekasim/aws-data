@@ -170,8 +170,8 @@
   }
   .combo-menu[hidden] { display: none; }
   .combo-group {
-    font-size: 11px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .04em; color: var(--muted); padding: 8px 10px 3px;
+    font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--fg); padding: 8px 10px 3px;
   }
   .combo-item {
     display: flex; justify-content: space-between; gap: 16px; align-items: baseline;
@@ -926,6 +926,9 @@
   <div class="built-by">
     Built by <a href="https://www.linkedin.com/in/avi-keinan-14828738/" target="_blank" rel="noopener noreferrer">Avi Keinan</a>.
   </div>
+  <div class="built-by">
+    Other useful sites by Avi: <a href="https://whereismyinstance.com" target="_blank" rel="noopener noreferrer">whereismyinstance.com</a>
+  </div>
 </footer>
 
 <div class="modal" id="detailModal" aria-hidden="true">
@@ -1133,7 +1136,7 @@
       case "ap": return "Asia Pacific";
       case "me": return "Middle East";
       case "il": return "Middle East";
-      case "af": return "Africa";
+      case "af": return "South Africa";
       default:   return "Other";
     }
   }
@@ -1147,7 +1150,7 @@
     "Europe":        "rgba(225, 90, 90, 0.10)",
     "Asia Pacific":  "rgba(210, 180, 40, 0.14)",
     "Middle East":   "rgba(150, 120, 80, 0.14)",
-    "Africa":        "rgba(90, 170, 90, 0.12)",
+    "South Africa":  "rgba(90, 170, 90, 0.12)",
     "Other":         "rgba(140, 140, 140, 0.10)",
   };
 
@@ -1160,7 +1163,7 @@
     "Europe":        "EU",
     "Asia Pacific":  "AP",
     "Middle East":   "ME",
-    "Africa":        "AF",
+    "South Africa":  "ZA",
     "Other":         "",
   };
 
@@ -1244,11 +1247,12 @@
   const regionSearch = document.getElementById("regionSearch");
   const regionMenu = document.getElementById("regionMenu");
   let comboOpen = false, comboActive = -1, comboFiltered = [], regionMeta = [];
-  const regionLabel = (code) => { const loc = REGION_LOCATIONS[code]; return loc ? `${code} · ${loc}` : code; };
+  const locOf = (code) => (typeof CC !== "undefined" && CC[code]) || REGION_LOCATIONS[code] || "";
+  const regionLabel = (code) => { const loc = locOf(code); return loc ? `${code} · ${loc}` : code; };
   function buildRegionMeta() {
     regionMeta = Array.from(regionSelect.options).map((o) => ({
       code: o.value, noSP: /no SP/.test(o.textContent),
-      loc: REGION_LOCATIONS[o.value] || "", continent: continentOf(o.value),
+      loc: locOf(o.value), continent: continentOf(o.value),
     }));
   }
   function renderRegionMenu(q) {
