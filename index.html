@@ -319,7 +319,7 @@ async function answer(q0){
     const optId=(opts.length?opts:["od"])[0];
     const datas=await Promise.all(osList.map(o=>getData("ec2",region,o)));
     const results=osList.map((o,i)=>({label:OS_LABEL[o], ...resolve("ec2",type,optId,q,datas[i],null)}));
-    render(body,{region,type,service,os,regionAssumed:!regionHit,results,compareBy:"os",optLabel:OPT[optId].label,meta});
+    render(body,{region,type,service,os,regionAssumed:!regionHit,results,compareBy:"os",optLabel:OPT[optId].label,meta,linkFields:[]});
     return;
   }
   const ids=opts.length?opts:["od"];
@@ -328,9 +328,23 @@ async function answer(q0){
   const lbl=id=> service==="ec2" ? OPT[id].label : OPT[id].label.replace(/^Standard RI/,"RI");
   const results=ids.map(id=>({label:lbl(id), ...resolve(service,type,id,q,ec2,rds)}));
   const odBaseline=(resolve(service,type,"od",q,ec2,rds)||{}).v;
-  render(body,{region,type,service,os,regionAssumed:!regionHit,results,meta,odBaseline});
+  // Committed options to pre-highlight in the instance detail (OD/Spot are pinned, not selectable rows).
+  const linkFields=ids.map(id=>OPT[id].ec2).filter(f=>f&&f!=="od"&&f!=="spot");
+  render(body,{region,type,service,os,regionAssumed:!regionHit,results,meta,odBaseline,linkFields});
 }
-function render(body,{region,type,service,os,regionAssumed,results,compareBy,optLabel,meta,odBaseline}){
+// Deep-link seed for the embedded app: open this instance's detail in the asked
+// region/OS, and (for a pricing-option comparison) highlight exactly those options.
+function askSeed({service,region,os,type,compareBy,linkFields}){
+  const p=new URLSearchParams();
+  p.set("region",region);
+  if(service==="ec2"&&os&&os!=="linux") p.set("os",os);
+  p.set("instance",type);
+  if(service==="ec2"&&compareBy!=="os"&&linkFields&&linkFields.length){
+    p.set("tab","options"); p.set("view","table"); p.set("sel",linkFields.join(",")); p.set("filt","1");
+  }
+  return p.toString();
+}
+function render(body,{region,type,service,os,regionAssumed,results,compareBy,optLabel,meta,odBaseline,linkFields}){
   const svcName={ec2:"EC2",rds:"RDS",cache:"ElastiCache"}[service];
   if(results.every(r=>r.err)){ body.innerHTML=`<span class="err">${results[0].err}.</span>`; return; }
   // Comparing OSes → header shows the pricing option (shared) instead of one OS.
@@ -362,9 +376,10 @@ function render(body,{region,type,service,os,regionAssumed,results,compareBy,opt
     if(meta.regionFix) html+=`<p style="opacity:.6;font-size:.85em;margin:.4em 0 0">Read “${meta.regionFix.from}” as ${meta.regionFix.to}.</p>`;
     if(meta.ignored&&meta.ignored.length) html+=`<p style="opacity:.6;font-size:.85em;margin:.4em 0 0">Didn’t use: ${meta.ignored.join(", ")} — refine if that changes your intent.</p>`;
   }
-  html+=`<p style="margin:.5em 0 0"><a style="color:#8a5200;cursor:pointer;text-decoration:underline" data-goto="${service}">Open the ${svcName} table →</a></p>`;
+  const seed=askSeed({service,region,os,type,compareBy,linkFields});
+  html+=`<p style="margin:.5em 0 0"><a style="color:#8a5200;cursor:pointer;text-decoration:underline" data-goto="${service}" data-seed="${encodeURIComponent(seed)}">Open ${type} in ${rlabel(region)} →</a></p>`;
   body.innerHTML=html;
-  const g=body.querySelector("[data-goto]"); if(g) g.addEventListener("click",()=>showTab(g.dataset.goto));
+  const g=body.querySelector("[data-goto]"); if(g) g.addEventListener("click",()=>showTab(g.dataset.goto, decodeURIComponent(g.dataset.seed||"")));
 }
 function runAsk(q){ document.getElementById("askq").value=q; answer(q); writeTopURL(); }
 document.getElementById("askform").addEventListener("submit",e=>{e.preventDefault();const q=document.getElementById("askq").value.trim();if(q)runAsk(q);});
