@@ -183,18 +183,65 @@ async function getData(svc,region,os){ // svc: 'ec2' (per-OS) or 'rds' (rds file
     .then(r=>r.ok?r.json():null).then(d=>d&&typeof d==="object"&&(d.instances||d.rows)?d:null).catch(()=>null);
   return cache[key];
 }
+// Damerau-Levenshtein distance (with transpositions) — bounded, for typo-tolerant matching.
+function dl(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;const d=[];for(let i=0;i<=m;i++){d[i]=[i];}for(let j=0;j<=n;j++)d[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++){const c=a[i-1]===b[j-1]?0:1;d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+c);
+    if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1);}return d[m][n];}
+// Normalise instance-type shorthand the regex can't catch: "c5 xlarge" / "c5xlarge"
+// -> "c5.xlarge", "2xl" -> "2xlarge", bare "xl" -> "xlarge". Makes the parser forgiving.
+function normQ(q){
+  let s=" "+q.toLowerCase().replace(/[“”„]/g,'"').replace(/\s+/g," ")+" ";
+  s=s.replace(/(\b\d+)\s*xl\b/g,"$1xlarge").replace(/\bxl\b/g,"xlarge");
+  s=s.replace(/\b((?:db|cache)\.)?([a-z]+\d+[a-z]*)[\s.]*(nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/g,"$1$2.$3");
+  return s.trim();
+}
 const OS_TESTS=[["windows",/\bwindows\b|\bwin\b/],["rhel",/\brhel\b|\bred\s*hat\b/],["ubuntu",/\bubuntu(?:\s*pro)?\b/],["linux",/\blinux\b/]];
-function parseOS(q){ for(const[os,re]of OS_TESTS) if(re.test(q)) return os; return "linux"; }
+const OS_CANON=[["windows","windows"],["linux","linux"],["ubuntu","ubuntu"],["rhel","rhel"]];
+function parseOS(q){ return parseOSList(q)[0]||"linux"; }
 // Every OS named in the query, in the order they appear — so "windows vs linux"
 // can be answered as an OS-to-OS comparison, not just a single Windows price.
+// Falls back to fuzzy matching ("windws", "lnux") when nothing matches exactly.
 function parseOSList(q){
-  const hits=[];
+  let hits=[];
   for(const[os,re]of OS_TESTS){ const m=re.exec(q); if(m) hits.push([m.index,os]); }
-  return hits.sort((a,b)=>a[0]-b[0]).map(h=>h[1]);
+  if(!hits.length){
+    for(const w of q.split(/[^a-z]+/)){ if(w.length<4) continue;
+      for(const[os,name]of OS_CANON){ const d=dl(w,name); if(d>0&&d<=1){ hits.push([q.indexOf(w),os]); break; } } }
+  }
+  const seen=new Set(); return hits.sort((a,b)=>a[0]-b[0]).map(h=>h[1]).filter(o=>!seen.has(o)&&seen.add(o));
 }
-function parseRegion(q){for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns])if(q.includes(n.toLowerCase()))return c;const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);return m?m[0]:null;}
+// Region match: exact alias → region code regex → fuzzy single-word alias ("frankfrt"→Frankfurt).
+function matchRegion(q){
+  for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns]){const nl=n.toLowerCase();if(q.includes(nl))return{code:c,phrase:nl,fuzzy:false};}
+  const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);if(m)return{code:m[0],phrase:m[0],fuzzy:false};
+  const words=q.split(/[^a-z]+/).filter(w=>w.length>=5);let best=null;
+  for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of ns){const nl=n.toLowerCase();if(nl.length<5||nl.includes(" "))continue;
+    for(const w of words){const d=dl(w,nl);if(d>0&&d<=(nl.length>=7?2:1)&&(!best||d<best.d))best={code:c,phrase:w,fuzzy:true,to:nl,d};}}
+  return best;
+}
+function parseRegion(q){ const r=matchRegion(q); return r?r.code:null; }
 function parseType(q){const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);return m?m[0]:null;}
 function svcOfType(t){return t.startsWith("cache.")?"cache":t.startsWith("db.")?"rds":"ec2";}
+// Words the parser could not account for — everything that isn't the instance type,
+// a region alias, an OS/engine, a pricing-model keyword, or a filler word. Surfaced
+// to the user so a misread ("...in frankfrut on tuesdays") is visible, not silent.
+const ASK_STOP=new Set(("a an the of in on at to for from vs vs. versus v v. compared comparison compare against and or with how much is are be it what whats price prices cost costs costing pricing rate rates per hour hourly month monthly year yearly annual annually show me tell get give please difference between spend running run each both me my i").split(/\s+/));
+const ASK_VOCAB=new Set(("od ondemand on demand on-demand spot reserved ri convertible ric savings savingsplan savingsplans sp spi compute instance 1yr 3yr yr y year years all full partial no upfront au pu nu multi az multiaz cluster windows win linux rhel redhat red hat ubuntu pro postgres postgresql mysql mariadb aurora oracle sqlserver mssql sql server db2 redis valkey memcached memcache elasticache elasti rds ec2 cache").split(/\s+/));
+function ignoredWords(q,{type0,regionPhrase,osList}){
+  const ok=new Set([...ASK_STOP,...ASK_VOCAB]);
+  for(const ns of Object.values(REGION_NAMES))for(const n of ns)n.toLowerCase().split(/\s+/).forEach(w=>ok.add(w));
+  if(regionPhrase)regionPhrase.split(/\s+/).forEach(w=>ok.add(w));
+  const typeWords=new Set((type0||"").split(/[.\s]+/));
+  const out=[];
+  for(const w of q.split(/[^a-z0-9.-]+/)){
+    if(!w||w.length<2||w===type0) continue;
+    if(ok.has(w)||typeWords.has(w)) continue;
+    if(/^\d+(yr|y)?$/.test(w)||/-\d$/.test(w)||/^\d+xlarge$/.test(w)) continue;
+    if(w.length>=4&&OS_CANON.some(([,n])=>{const d=dl(w,n);return d>0&&d<=1;})) continue; // OS typo we matched
+    out.push(w);
+  }
+  return [...new Set(out)];
+}
 // Parse ONE clause into {product, term, kind}. product: od|sp|spi|ri|ric|null.
 function clauseSpec(seg){
  const term = /\b3\s*(?:yr|years?|y)\b/.test(seg)?"3" : /\b1\s*(?:yr|years?|y)\b/.test(seg)?"1" : null;
@@ -249,7 +296,7 @@ function resolve(service,type,id,q,ec2,rds){const o=OPT[id];
  return c&&c[k]!=null?{v:c[k],eng:eng&&eng.label,dep:c.d,depLabel:(rds.deployment_labels||{})[c.d]}:{err:"no "+o.label+" rate for that engine/deployment"};}
 async function answer(q0){
   const body=document.getElementById("answerBody"); document.getElementById("answer").classList.add("show");
-  const q=q0.toLowerCase(); const regionHit=parseRegion(q); const region=regionHit||"us-east-1"; const type0=parseType(q);
+  const q=normQ(q0.toLowerCase()); const rm=matchRegion(q); const regionHit=rm&&rm.code; const region=regionHit||"us-east-1"; const type0=parseType(q);
   if(!type0){ body.innerHTML='<span class="err">Couldn\'t spot an instance type. Try "m5.xlarge", "db.r6g.large", or "cache.r7g.large".</span>'; return; }
   // service from the type prefix, else from keywords ("rds c5.large", "elasticache r7g.large")
   let service=svcOfType(type0);
@@ -265,19 +312,22 @@ async function answer(q0){
   // OS-to-OS comparison ("windows vs linux"): compare the OSes at a single
   // pricing option (the first one named, else On-Demand).
   const osList = service==="ec2" ? parseOSList(q) : [];
+  // Transparency: what the parser corrected, and what it couldn't place.
+  const meta={ regionFix: rm&&rm.fuzzy ? {from:rm.phrase,to:rlabel(rm.code)} : null,
+               ignored: ignoredWords(q,{type0,regionPhrase:rm&&rm.phrase,osList}) };
   if(osList.length>=2){
     const optId=(opts.length?opts:["od"])[0];
     const datas=await Promise.all(osList.map(o=>getData("ec2",region,o)));
     const results=osList.map((o,i)=>({label:OS_LABEL[o], ...resolve("ec2",type,optId,q,datas[i],null)}));
-    render(body,{region,type,service,os,regionAssumed:!regionHit,results,compareBy:"os",optLabel:OPT[optId].label});
+    render(body,{region,type,service,os,regionAssumed:!regionHit,results,compareBy:"os",optLabel:OPT[optId].label,meta});
     return;
   }
   const ids=opts.length?opts:["od"];
   const [ec2,rds]= await Promise.all([ service==="ec2"?getData("ec2",region,os):null, service!=="ec2"?getData("rds",region):null ]);
   const results=ids.map(id=>({label:OPT[id].label, ...resolve(service,type,id,q,ec2,rds)}));
-  render(body,{region,type,service,os,regionAssumed:!regionHit,results});
+  render(body,{region,type,service,os,regionAssumed:!regionHit,results,meta});
 }
-function render(body,{region,type,service,os,regionAssumed,results,compareBy,optLabel}){
+function render(body,{region,type,service,os,regionAssumed,results,compareBy,optLabel,meta}){
   const svcName={ec2:"EC2",rds:"RDS",cache:"ElastiCache"}[service];
   if(results.every(r=>r.err)){ body.innerHTML=`<span class="err">${results[0].err}.</span>`; return; }
   // Comparing OSes → header shows the pricing option (shared) instead of one OS.
@@ -296,6 +346,10 @@ function render(body,{region,type,service,os,regionAssumed,results,compareBy,opt
   } else {
     const r=results[0];
     html+= r.err?`<p class="err">${r.err}</p>`:`<p><span class="big">${r.est?'≈':''}$${r.v.toFixed(4)}/hr</span> &nbsp;($${Math.round(r.v*730).toLocaleString()}/mo · $${Math.round(r.v*8760).toLocaleString()}/yr) — ${r.label}</p>`;
+  }
+  if(meta){
+    if(meta.regionFix) html+=`<p style="opacity:.6;font-size:.85em;margin:.4em 0 0">Read “${meta.regionFix.from}” as ${meta.regionFix.to}.</p>`;
+    if(meta.ignored&&meta.ignored.length) html+=`<p style="opacity:.6;font-size:.85em;margin:.4em 0 0">Didn’t use: ${meta.ignored.join(", ")} — refine if that changes your intent.</p>`;
   }
   html+=`<p style="margin:.5em 0 0"><a style="color:#8a5200;cursor:pointer;text-decoration:underline" data-goto="${service}">Open the ${svcName} table →</a></p>`;
   body.innerHTML=html;
