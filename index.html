@@ -70,14 +70,15 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f
     <button class="tab" data-svc="cache" role="tab">ElastiCache</button>
   </div>
   <form class="ask" id="askform" autocomplete="off">
-    <input id="askq" placeholder="Ask: m6i.xlarge windows on-demand vs spot in Tel Aviv">
+    <input id="askq" placeholder="Ask: c5.xlarge windows vs linux  (defaults to N. Virginia)">
     <button type="submit">Ask</button>
     <div class="answer" id="answer"><span class="close" id="answerClose">×</span><div id="answerBody"></div>
       <div class="ex">Try:
-        <a data-q="m6i.xlarge on demand vs spot in il-central-1">m6i.xlarge OD vs Spot, Tel Aviv</a>
-        <a data-q="price difference for m5.xlarge windows on-demand vs 3yr full upfront in ireland">m5.xlarge Windows OD vs 3yr AU, Ireland</a>
-        <a data-q="db.r6g.large postgres multi-az on demand in frankfurt">db.r6g.large Postgres Multi-AZ, Frankfurt</a>
-        <a data-q="cache.r7g.large redis 1yr all upfront in tokyo">cache.r7g.large Redis 1yr, Tokyo</a>
+        <a data-q="c5.xlarge windows vs linux">c5.xlarge Windows vs Linux</a>
+        <a data-q="m6i.xlarge on demand vs spot">m6i.xlarge OD vs Spot</a>
+        <a data-q="m5.xlarge 1yr vs 3yr all upfront">m5.xlarge RI 1yr vs 3yr</a>
+        <a data-q="db.r6g.large postgres multi-az in ireland">db.r6g.large Postgres Multi-AZ, Ireland</a>
+        <a data-q="cache.r7g.large redis 3yr all upfront in frankfurt">cache.r7g.large Redis 3yr, Frankfurt</a>
       </div>
     </div>
   </form>
@@ -182,11 +183,14 @@ async function getData(svc,region,os){ // svc: 'ec2' (per-OS) or 'rds' (rds file
     .then(r=>r.ok?r.json():null).then(d=>d&&typeof d==="object"&&(d.instances||d.rows)?d:null).catch(()=>null);
   return cache[key];
 }
-function parseOS(q){
-  if(/\bwindows\b|\bwin\b/.test(q)) return "windows";
-  if(/\brhel\b|\bred\s*hat\b/.test(q)) return "rhel";
-  if(/\bubuntu(?:\s*pro)?\b/.test(q)) return "ubuntu";
-  return "linux";
+const OS_TESTS=[["windows",/\bwindows\b|\bwin\b/],["rhel",/\brhel\b|\bred\s*hat\b/],["ubuntu",/\bubuntu(?:\s*pro)?\b/],["linux",/\blinux\b/]];
+function parseOS(q){ for(const[os,re]of OS_TESTS) if(re.test(q)) return os; return "linux"; }
+// Every OS named in the query, in the order they appear — so "windows vs linux"
+// can be answered as an OS-to-OS comparison, not just a single Windows price.
+function parseOSList(q){
+  const hits=[];
+  for(const[os,re]of OS_TESTS){ const m=re.exec(q); if(m) hits.push([m.index,os]); }
+  return hits.sort((a,b)=>a[0]-b[0]).map(h=>h[1]);
 }
 function parseRegion(q){for(const[c,ns]of Object.entries(REGION_NAMES))for(const n of[c,...ns])if(q.includes(n.toLowerCase()))return c;const m=q.match(/\b(us|eu|ap|ca|sa|me|af|il|mx)-[a-z]+-\d\b/);return m?m[0]:null;}
 function parseType(q){const m=q.match(/\b((?:db|cache)\.)?[a-z][a-z0-9]*\d[a-z]*\.(?:nano|micro|small|medium|large|(?:\d+)?xlarge|metal(?:-\d+xl)?)\b/);return m?m[0]:null;}
@@ -257,15 +261,27 @@ async function answer(q0){
   const bare=type0.replace(/^(db|cache)\./,"");
   const type = service==="cache" ? "cache."+bare : service==="rds" ? "db."+bare : bare;
   const os=parseOS(q);
+  const opts=parseOptions(q);
+  // OS-to-OS comparison ("windows vs linux"): compare the OSes at a single
+  // pricing option (the first one named, else On-Demand).
+  const osList = service==="ec2" ? parseOSList(q) : [];
+  if(osList.length>=2){
+    const optId=(opts.length?opts:["od"])[0];
+    const datas=await Promise.all(osList.map(o=>getData("ec2",region,o)));
+    const results=osList.map((o,i)=>({label:OS_LABEL[o], ...resolve("ec2",type,optId,q,datas[i],null)}));
+    render(body,{region,type,service,os,regionAssumed:!regionHit,results,compareBy:"os",optLabel:OPT[optId].label});
+    return;
+  }
+  const ids=opts.length?opts:["od"];
   const [ec2,rds]= await Promise.all([ service==="ec2"?getData("ec2",region,os):null, service!=="ec2"?getData("rds",region):null ]);
-  const opts=parseOptions(q); const ids=opts.length?opts:["od"];
   const results=ids.map(id=>({label:OPT[id].label, ...resolve(service,type,id,q,ec2,rds)}));
   render(body,{region,type,service,os,regionAssumed:!regionHit,results});
 }
-function render(body,{region,type,service,os,regionAssumed,results}){
+function render(body,{region,type,service,os,regionAssumed,results,compareBy,optLabel}){
   const svcName={ec2:"EC2",rds:"RDS",cache:"ElastiCache"}[service];
   if(results.every(r=>r.err)){ body.innerHTML=`<span class="err">${results[0].err}.</span>`; return; }
-  const osTag = service==="ec2" ? ` · ${OS_LABEL[os]||"Linux"}` : "";
+  // Comparing OSes → header shows the pricing option (shared) instead of one OS.
+  const osTag = service!=="ec2" ? "" : compareBy==="os" ? ` · ${optLabel}` : ` · ${OS_LABEL[os]||"Linux"}`;
   const regTag = regionAssumed ? `${rlabel(region)} <span style="opacity:.6">(assumed)</span>` : rlabel(region);
   let html=`<div><b>${type}</b> · ${svcName}${osTag} · ${regTag}`;
   if(results[0].eng) html+=` · ${results[0].eng}${results[0].depLabel?` · ${results[0].depLabel}`:""}`;
@@ -274,7 +290,7 @@ function render(body,{region,type,service,os,regionAssumed,results}){
   if(valid.length>=2){
     const cheap=valid.reduce((a,b)=>b.v<a.v?b:a), dear=valid.reduce((a,b)=>b.v>a.v?b:a);
     const diff=dear.v-cheap.v,pct=Math.round(diff/dear.v*100);
-    html+="<table><tr><th>Option</th><th>$/hr</th><th>$/mo</th><th>$/yr</th></tr>"+
+    html+=`<table><tr><th>${compareBy==="os"?"OS":"Option"}</th><th>$/hr</th><th>$/mo</th><th>$/yr</th></tr>`+
       results.map(r=>`<tr><th>${r.label}</th><td>${r.v==null?'—':(r.est?'≈':'')+'$'+r.v.toFixed(4)}</td><td>${r.v==null?'—':'$'+Math.round(r.v*730).toLocaleString()}</td><td>${r.v==null?'—':'$'+Math.round(r.v*8760).toLocaleString()}</td></tr>`).join("")+"</table>";
     html+=`<p><span class="big">${cheap.label}</span> saves <span class="good">$${diff.toFixed(4)}/hr (${pct}%)</span> vs ${dear.label} — ~<span class="good">$${Math.round(diff*730).toLocaleString()}/mo</span>, <span class="good">$${Math.round(diff*8760).toLocaleString()}/yr</span> per instance.</p>`;
   } else {
