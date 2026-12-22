@@ -527,11 +527,11 @@
   .modal-card {
     position: relative;
     background: var(--card);
-    max-width: 980px;
-    margin: 4vh auto;
+    max-width: min(1280px, 96vw);
+    margin: 2vh auto;
     padding: 24px 28px 28px;
     border-radius: 12px;
-    max-height: 92vh;
+    max-height: 96vh;
     overflow: auto;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
   }
@@ -647,6 +647,14 @@
   }
   .cm-action:hover { border-color: var(--accent); }
   .coremark-table-wrap, .options-table-wrap { overflow: auto; max-height: 540px; }
+  /* Fit the whole popup in the frame without inner scrolling: charts/tables
+     shrink on short screens (≈300px is the popup's header, tabs, controls and
+     legend), up to their full 540px on tall ones. */
+  .modal-card .chart-wrap,
+  .modal-card .coremark-table-wrap,
+  .modal-card .options-table-wrap { height: clamp(260px, calc(96vh - 300px), 540px); }
+  .modal-card .coremark-table-wrap,
+  .modal-card .options-table-wrap { height: auto; max-height: clamp(260px, calc(96vh - 300px), 540px); }
   table.cm-table {
     border-collapse: collapse;
     font-size: 12px;
@@ -2708,6 +2716,9 @@
           y: {
             ticks: {
               font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+              /* Every option gets its label, also when the chart is shrunk to
+                 fit a short screen (Chart.js would otherwise skip some). */
+              autoSkip: false,
               /* `far` pushes labels to the outer edge (left-aligned). */
               crossAlign: "far",
             },
