@@ -3147,20 +3147,21 @@
     const colors = data.map((o) => o.color);
     const discounts = data.map((o) => (o.group === "od" || !od ? 0 : (1 - o.price / od) * 100));
 
-    // Keep the axis at the EC2 scale when Fargate is added: a pricier Fargate
-    // bar would otherwise stretch the axis and squash every EC2 bar. Its bar is
-    // cut at the right edge and its price is written on it instead.
+    // Keep the axis exactly as it is without Fargate: a pricier Fargate bar
+    // would otherwise stretch the axis and squash every EC2 bar. The x scale's
+    // data limit ignores Fargate (Chart.js then rounds to the same nice max as
+    // before), and a Fargate bar past that edge is cut and labelled instead.
     const ec2Max = Math.max(...data.filter((o) => o.group !== "fargate").map((o) => o.price));
     const fgIdx = data.findIndex((o) => o.group === "fargate");
-    const fgClipped = fgIdx >= 0 && data[fgIdx].price > ec2Max * 1.1;
-    const xMax = fgClipped ? ec2Max * 1.1 : undefined;
+    const fgOver = fgIdx >= 0 && data[fgIdx].price > ec2Max;
     const fgOverflowPlugin = {
       id: "fgOverflow",
       afterDatasetsDraw(chart) {
-        if (!fgClipped) return;
+        if (!fgOver) return;
+        const o = data[fgIdx];
+        if (o.price <= chart.scales.x.max) return;
         const bar = chart.getDatasetMeta(0).data[fgIdx];
         if (!bar) return;
-        const o = data[fgIdx];
         const r = od ? o.price / od : null;
         const more = r == null ? "" : r >= 2 ? ` · ${r.toFixed(1)}× On-Demand` : ` · ${Math.round((r - 1) * 100)}% more than On-Demand`;
         const { ctx, chartArea } = chart;
@@ -3209,9 +3210,7 @@
         },
         scales: {
           x: {
-            max: xMax,
-            // Drop the odd tick Chart.js adds at a forced max (e.g. "$0.00462").
-            afterBuildTicks: (axis) => { if (xMax != null) axis.ticks = axis.ticks.filter((t) => t.value < xMax * 0.999); },
+            afterDataLimits: (axis) => { if (fgOver) axis.max = ec2Max; },
             title: { display: true, text: priceUnit === "yr" ? "Effective yearly cost (USD)" : "Effective hourly cost (USD)" },
             ticks: { callback: (v) => priceUnit === "yr" ? `$${Math.round(v * HOURS_PER_YEAR).toLocaleString()}` : `$${v}` },
             grid: { color: "#eee" },
