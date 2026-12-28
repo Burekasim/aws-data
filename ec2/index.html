@@ -986,6 +986,9 @@
           <label><input type="checkbox" id="toggleStandard" checked> Standard RI &amp; EC2 Instance SP</label>
         </div>
         <div class="toggle-group">
+          <label title="Add the cost of an equivalent AWS Fargate task (On-Demand, running 24/7). Size is auto-matched; change it in the Compare Fargate tab."><input type="checkbox" id="toggleFargate"> Include Fargate (serverless)</label>
+        </div>
+        <div class="toggle-group">
           <label>View
             <select id="optionsView">
               <option value="chart">Chart</option>
@@ -1140,6 +1143,7 @@
     ri_conv: "Reserved · Convertible",
     sp_comp: "Compute Savings Plan",
     sp_inst: "EC2 Instance Savings Plan",
+    fargate: "Fargate On-Demand (serverless)",
   };
 
   // AWS region code -> human-readable physical location (from the
@@ -1388,6 +1392,9 @@
   const toggle3yEl = document.getElementById("toggle3y");
   const toggleFlexibleEl = document.getElementById("toggleFlexible");
   const toggleStandardEl = document.getElementById("toggleStandard");
+  const toggleFargateEl = document.getElementById("toggleFargate");
+  // "All discount options": add an equivalent Fargate On-Demand bar (opt-in).
+  let showFargateOpt = false;
   const optionsViewEl = document.getElementById("optionsView");
   const priceUnitEl = document.getElementById("priceUnit");
   // Hourly ↔ yearly display for the options pane. The underlying prices stay
@@ -1521,6 +1528,7 @@
       if (!show3Year) params.set("y3", "0");
       if (!showFlexible) params.set("flex", "0");
       if (!showStandard) params.set("std", "0");
+      if (showFargateOpt) params.set("fgopt", "1");
       if (excludedOptions.size) {
         params.set("exclude", Array.from(excludedOptions).join(","));
       }
@@ -1605,6 +1613,7 @@
       fgup: params.get("fgup"),
       fgview: params.get("fgview"),
       fgunit: params.get("fgunit"),
+      fgopt: params.get("fgopt"),
     };
   }
 
@@ -1692,6 +1701,8 @@
           show3Year = applyToggle(state.y3, toggle3yEl);
           showFlexible = applyToggle(state.flex, toggleFlexibleEl);
           showStandard = applyToggle(state.std, toggleStandardEl);
+          showFargateOpt = state.fgopt === "1";
+          toggleFargateEl.checked = showFargateOpt;
           if (state.exclude) {
             excludedOptions = new Set(state.exclude.split(",").filter(Boolean));
           }
@@ -2694,6 +2705,18 @@
     return { cpu: 16, mem: 120, tasks: 1 };
   }
 
+  // Equivalent Fargate On-Demand $/hr (24/7) for an instance, using the
+  // Compare Fargate tab's custom size when set, else the auto-match.
+  function fargateOnDemand(row) {
+    const platform = fargatePlatform(row);
+    const reg = fargateData && (fargateData.regions || {})[currentRegion];
+    const rates = reg && reg[platform];
+    if (!rates || !rates.od) return null;
+    const size = fgOverride || matchFargate(row.vcpu || 0, row.memory || 0, platform, rates.od);
+    const price = fgTaskRate(rates.od, platform, size.cpu, size.mem) * size.tasks;
+    return { price, label: `${size.tasks > 1 ? size.tasks + "×" : ""}${size.cpu} vCPU·${size.mem} GB` };
+  }
+
   function fillFgSelects(platform, cpu, mem) {
     const sizes = FARGATE_SIZES.filter(([c]) => platform !== "win" || c >= 1);
     fgCpuEl.innerHTML = sizes.map(([c]) => `<option value="${c}"${c === cpu ? " selected" : ""}>${c}</option>`).join("");
@@ -3085,6 +3108,15 @@
     // Spot is not a commitment, so it bypasses the term/upfront toggles like
     // On-Demand does — included in the comparison whenever a price exists.
     if (row.spot != null) data.push({ field: "spot", label: "Spot (lowest AZ)", group: "spot", color: "#e08a2b", price: row.spot });
+    if (showFargateOpt) {
+      if (!fargateData) {
+        // First use: fetch the Fargate prices, then redraw with the extra bar.
+        loadFargateData().then(() => { if (currentModalRow === row) renderOptionsChart(); }).catch(() => {});
+      } else {
+        const fg = fargateOnDemand(row);
+        if (fg) data.push({ field: "fargate", label: `Fargate On-Demand (${fg.label})`, group: "fargate", color: "#d6336c", price: fg.price });
+      }
+    }
     data.sort((a, b) => a.price - b.price);
 
     // The legend (swatch -> purchasing option group) applies to both views.
@@ -3140,9 +3172,9 @@
               label: (ctx) => {
                 const price = ctx.parsed.x;
                 const pct = discounts[ctx.dataIndex];
-                return pct > 0
-                  ? `${fmtUnit(price)} — ${pct.toFixed(1)}% off`
-                  : `${fmtUnit(price)} (baseline)`;
+                if (pct > 0) return `${fmtUnit(price)} — ${pct.toFixed(1)}% off`;
+                if (pct < 0) return `${fmtUnit(price)} — ${(-pct).toFixed(1)}% more than On-Demand`;
+                return `${fmtUnit(price)} (baseline)`;
               },
             },
           },
@@ -3179,7 +3211,7 @@
     }
     const row = (o, pinned) => {
       const pct = (o.group === "od" || !od) ? 0 : (1 - o.price / od) * 100;
-      const pctCell = o.group === "od" ? "baseline" : (pct > 0 ? `${pct.toFixed(1)}%` : "—");
+      const pctCell = o.group === "od" ? "baseline" : (pct > 0 ? `${pct.toFixed(1)}%` : pct < 0 ? `${(-pct).toFixed(1)}% more` : "—");
       const cls = [pinned ? "od-pinned" : "", optionsSelected.has(o.field) ? "selected" : ""]
         .filter(Boolean).join(" ");
       return `<tr data-field="${o.field}"${cls ? ` class="${cls}"` : ""}>`
@@ -3283,6 +3315,11 @@
   });
   toggleStandardEl.addEventListener("change", () => {
     showStandard = toggleStandardEl.checked;
+    renderOptionsChart();
+    writeURLState();
+  });
+  toggleFargateEl.addEventListener("change", () => {
+    showFargateOpt = toggleFargateEl.checked;
     renderOptionsChart();
     writeURLState();
   });
