@@ -2685,11 +2685,23 @@
     return cpu * rates[0] + mem * rates[1] + os;
   }
 
+  // Valid task sizes per platform. Windows on Fargate only offers 1, 2 or 4
+  // vCPU (up to 30 GB); Linux x86/ARM go from 0.25 up to 16 vCPU / 120 GB.
+  function fargateSizes(platform) {
+    return platform === "win" ? FARGATE_SIZES.filter(([c]) => c >= 1 && c <= 4) : FARGATE_SIZES;
+  }
+  function fargateMaxTask(platform) {
+    const sizes = fargateSizes(platform);
+    const [cpu, mems] = sizes[sizes.length - 1];
+    return { cpu, mem: mems[mems.length - 1] };
+  }
+
   // Cheapest valid task size (at On-Demand rates) holding at least the
   // instance's vCPU and memory; split into N equal tasks when it won't fit one.
   function matchFargate(vcpu, mem, platform, odRates) {
-    const sizes = FARGATE_SIZES.filter(([c]) => platform !== "win" || c >= 1);
-    for (let tasks = Math.max(1, Math.ceil(vcpu / 16), Math.ceil(mem / 120)); tasks <= 500; tasks++) {
+    const sizes = fargateSizes(platform);
+    const max = fargateMaxTask(platform);
+    for (let tasks = Math.max(1, Math.ceil(vcpu / max.cpu), Math.ceil(mem / max.mem)); tasks <= 5000; tasks++) {
       const needCpu = vcpu / tasks, needMem = mem / tasks;
       let best = null;
       for (const [cpu, mems] of sizes) {
@@ -2701,7 +2713,7 @@
       }
       if (best) return { cpu: best.cpu, mem: best.mem, tasks };
     }
-    return { cpu: 16, mem: 120, tasks: 1 };
+    return { ...max, tasks: 1 };
   }
 
   // Equivalent Fargate On-Demand $/hr (24/7) for an instance, using the
@@ -2711,13 +2723,14 @@
     const reg = fargateData && (fargateData.regions || {})[currentRegion];
     const rates = reg && reg[platform];
     if (!rates || !rates.od) return null;
-    const size = fgOverride || matchFargate(row.vcpu || 0, row.memory || 0, platform, rates.od);
+    const valid = fgOverride && fargateSizes(platform).some(([c, ms]) => c === fgOverride.cpu && ms.includes(fgOverride.mem));
+    const size = valid ? fgOverride : matchFargate(row.vcpu || 0, row.memory || 0, platform, rates.od);
     const price = fgTaskRate(rates.od, platform, size.cpu, size.mem) * size.tasks;
     return { price, label: `${size.tasks > 1 ? size.tasks + "×" : ""}${size.cpu} vCPU·${size.mem} GB` };
   }
 
   function fillFgSelects(platform, cpu, mem) {
-    const sizes = FARGATE_SIZES.filter(([c]) => platform !== "win" || c >= 1);
+    const sizes = fargateSizes(platform);
     fgCpuEl.innerHTML = sizes.map(([c]) => `<option value="${c}"${c === cpu ? " selected" : ""}>${c}</option>`).join("");
     const mems = (sizes.find(([c]) => c === cpu) || sizes[0])[1];
     fgMemEl.innerHTML = mems.map((m) => `<option value="${m}"${m === mem ? " selected" : ""}>${m}</option>`).join("");
@@ -2760,7 +2773,9 @@
     }
 
     const auto = matchFargate(row.vcpu || 0, row.memory || 0, platform, rates.od);
-    const size = fgOverride || auto;
+    // A custom size from another OS (e.g. 8 vCPU from Linux) isn't valid on Windows.
+    const validOverride = fgOverride && fargateSizes(platform).some(([c, ms]) => c === fgOverride.cpu && ms.includes(fgOverride.mem));
+    const size = validOverride ? fgOverride : auto;
     fillFgSelects(platform, size.cpu, size.mem);
     fgTasksEl.value = size.tasks;
     fgUptimeEl.value = fgUptime;
@@ -2789,11 +2804,14 @@
     const platLabel = platform === "arm" ? "ARM" : platform === "win" ? "Windows" : "x86";
     const fam = (row.type || "").split(".")[0];
     const notes = [];
-    if (size.tasks > 1) notes.push(`Split into ${size.tasks} tasks (Fargate max is 16 vCPU / 120 GB per task).`);
+    if (size.tasks > 1) {
+      const max = fargateMaxTask(platform);
+      notes.push(`Split into ${size.tasks} tasks (Fargate${platform === "win" ? " Windows" : ""} max is ${max.cpu} vCPU / ${max.mem} GB per task).`);
+    }
     if (/^t\d/.test(fam)) notes.push("Burstable instance: Fargate gives full vCPUs, so this comparison favours EC2.");
     if (FG_UNSUPPORTED.test(fam)) notes.push("Fargate has no GPU/accelerator equivalent; CPU and memory only.");
     if (CURRENT_OS === "rhel" || CURRENT_OS === "ubuntu") notes.push(`The EC2 price includes the ${CURRENT_OS === "rhel" ? "RHEL" : "Ubuntu Pro"} license; Fargate doesn't need it.`);
-    if (platform === "win") notes.push("No Fargate Spot for Windows.");
+    if (platform === "win") notes.push("No Fargate Spot for Windows; Windows tasks are billed for at least 15 minutes.");
 
     // Every candidate price, to find the single cheapest (and cheapest non-Spot).
     const cands = [];
