@@ -308,6 +308,22 @@ jobs:
             python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" || { echo "::error::invalid $f"; exit 1; }
           done
 
+      # Fargate unit prices are a single all-region file (Price List + Savings
+      # Plans API + public Spot JSON), so fetch once here, not per region. If the
+      # fetch fails, keep the previous live file rather than dropping the tab.
+      - uses: actions/setup-python@v7
+        if: ${{ github.event_name != 'push' }}
+        with: { python-version: "3.12" }
+      - name: Fargate prices (all regions, once)
+        if: ${{ github.event_name != 'push' }}
+        run: |
+          set -uo pipefail
+          pip install --quiet boto3
+          if ! python3 extract_fargate.py ec2/data/fargate.json; then
+            echo "::warning::Fargate price refresh failed; carrying forward the previous fargate.json"
+            cp prev/ec2/fargate.json ec2/data/fargate.json 2>/dev/null || echo "::warning::no previous fargate.json"
+          fi
+
       - name: Deploy refreshed data to S3 (refresh runs only — never clobber live data with the committed snapshot)
         if: ${{ github.event_name != 'push' }}
         env:

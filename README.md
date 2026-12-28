@@ -27,6 +27,7 @@ A single page with a service tab bar over per-region pricing data.
 | `ec2/` | EC2 pricing app (`ec2/index.html` + `ec2/data/<region>.json`). |
 | `rds/` | RDS + Aurora + ElastiCache pricing app (`rds/index.html` + `rds/data/<region>.json`). |
 | `extract_ec2.py`, `extract_rds.py` | Pure-stdlib transformers: raw AWS pricing JSON -> compact per-region files. |
+| `extract_fargate.py` | Builds `ec2/data/fargate.json` (all regions) for the instance popup's **Compare Fargate** tab: On-Demand from the Price List API, 1/3-yr Compute Savings Plan rates from the Savings Plans API, Spot from the public Fargate Spot price JSON. Needs `boto3`. |
 | `terraform/` | S3 + CloudFront + ACM + Route53 + the GitHub OIDC deploy role. |
 | `.github/workflows/update-and-deploy.yml` | Weekly pricing refresh + deploy. |
 

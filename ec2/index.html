@@ -677,6 +677,26 @@
     z-index: 1;
   }
   table.cm-table td.empty { color: #cbcbcb; }
+  /* Compare Fargate tab. */
+  .fg-controls select { width: auto; min-width: 0; padding: 4px 6px; font-size: 13px; }
+  .fg-num { width: 58px; padding: 4px 6px; font-size: 13px; font-family: inherit; }
+  .fg-summary { font-size: 13px; margin: 2px 0 10px; line-height: 1.5; }
+  .fg-summary .fg-warn { color: #8a5300; }
+  .fg-summary .fg-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .fg-summary .fg-sub strong { color: var(--fg); }
+  .fg-verdict { font-size: 15px; }
+  .fg-verdict .fg-sep { color: var(--muted); margin: 0 10px; }
+  table.fg-table td { min-width: 110px; }
+  table.fg-table td.fg-win { font-weight: 600; }
+  table.fg-table td.fg-top { background: var(--pos-bg); color: var(--pos); font-weight: 700; box-shadow: inset 0 0 0 2px var(--pos); }
+  table.fg-table td.fg-na { color: #b5b5b5; }
+  table.fg-table td.fg-delta { color: var(--muted); }
+  table.fg-table td.fg-top-spot { background: #fff4e0; color: #8a5300; box-shadow: inset 0 0 0 2px var(--accent); }
+  table.fg-table td.fg-top-spot .fg-badge { background: var(--accent-dark); }
+  .fg-verdict .fg-v-main { color: var(--pos); }
+  .fg-verdict .fg-v-spot { color: #8a5300; }
+  .fg-badge { white-space: nowrap; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: var(--pos); color: #fff; border-radius: 8px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; }
+  table.fg-table tr.fg-group th { background: #f6f6f6; text-align: left; font-weight: 600; color: var(--muted); }
   /* The "All discount options" table view: a left-aligned option column with a
      colour swatch matching the chart bars, then category / price / discount. */
   table.opt-table th.opt-name {
@@ -949,6 +969,7 @@
       <button type="button" class="modal-tab" data-tab="generations">Compare generations</button>
       <button type="button" class="modal-tab" data-tab="regions">Compare regions</button>
       <button type="button" class="modal-tab" data-tab="coremark">Compare CoreMark</button>
+      <button type="button" class="modal-tab" data-tab="fargate">Compare Fargate</button>
     </div>
     <div class="modal-pane" data-pane="options">
       <div class="upfront-toggles">
@@ -1024,6 +1045,40 @@
       <div class="chart-wrap" id="coremarkChartWrap"><canvas id="coremarkChart"></canvas></div>
       <div id="coremarkTable" class="coremark-table-wrap" style="display:none"></div>
       <div class="gen-caption" id="coremarkCaption"></div>
+    </div>
+    <div class="modal-pane hidden" data-pane="fargate">
+      <div class="upfront-toggles fg-controls">
+        <div class="toggle-group">
+          <label>Task
+            <select id="fgCpu" title="Fargate task vCPU"></select> vCPU
+            <select id="fgMem" title="Fargate task memory"></select> GB
+          </label>
+          <label>&times; <input type="number" id="fgTasks" min="1" max="500" step="1" value="1" class="fg-num" title="Number of tasks"> task(s)</label>
+          <button type="button" id="fgAuto" class="cm-action" title="Pick the cheapest Fargate size that matches this instance's vCPU and memory">Auto-match</button>
+        </div>
+        <div class="toggle-group">
+          <label title="Fargate bills per second, so a task that only runs part of the time costs proportionally less. EC2 is priced as always-on.">Fargate runs
+            <input type="number" id="fgUptime" min="1" max="100" step="1" value="100" class="fg-num"> % of the time
+          </label>
+          <label>View
+            <select id="fgView">
+              <option value="table">Table</option>
+              <option value="chart">Chart</option>
+            </select>
+          </label>
+          <label>Cost
+            <select id="fgUnit">
+              <option value="hr">Hourly</option>
+              <option value="mo">Monthly</option>
+              <option value="yr">Yearly</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="fg-summary" id="fgSummary"></div>
+      <div id="fgTable" class="options-table-wrap"></div>
+      <div class="chart-wrap" id="fgChartWrap" style="display:none"><canvas id="fgChart"></canvas></div>
+      <div class="gen-caption" id="fgCaption"></div>
     </div>
   </div>
 </div>
@@ -1476,6 +1531,10 @@
       if (priceUnit === "yr") params.set("unit", "yr");
       if (optionsSelected.size) params.set("sel", Array.from(optionsSelected).join(","));
       if (optionsFiltered) params.set("filt", "1");
+      if (fgOverride) params.set("fg", `${fgOverride.cpu}x${fgOverride.mem}x${fgOverride.tasks}`);
+      if (fgUptime !== 100) params.set("fgup", String(fgUptime));
+      if (fgView !== "table") params.set("fgview", fgView);
+      if (fgUnit !== "hr") params.set("fgunit", fgUnit);
       if (hiddenGenDatasets.size) {
         const keys = Array.from(hiddenGenDatasets)
           .map((l) => DATASET_URL_KEYS[l])
@@ -1542,6 +1601,10 @@
       y3: params.get("y3"),
       flex: params.get("flex"),
       std: params.get("std"),
+      fg: params.get("fg"),
+      fgup: params.get("fgup"),
+      fgview: params.get("fgview"),
+      fgunit: params.get("fgunit"),
     };
   }
 
@@ -1647,8 +1710,20 @@
                   .map((k) => DATASET_LABEL_FROM_KEY[k]).filter(Boolean)
               )
             : new Set(DEFAULT_HIDDEN_DATASETS);
+          // Compare Fargate: custom task size "<cpu>x<mem>x<tasks>", uptime %, view, unit.
+          const fgm = (state.fg || "").match(/^([\d.]+)x([\d.]+)x(\d+)$/);
+          const fgSize = fgm && FARGATE_SIZES.find(([c]) => c === parseFloat(fgm[1]));
+          fgOverride = fgSize && fgSize[1].includes(parseFloat(fgm[2]))
+            ? { cpu: parseFloat(fgm[1]), mem: parseFloat(fgm[2]), tasks: Math.min(500, parseInt(fgm[3], 10) || 1) }
+            : null;
+          const up = parseInt(state.fgup, 10);
+          fgUptime = up >= 1 && up <= 100 ? up : 100;
+          fgView = state.fgview === "chart" ? "chart" : "table";
+          fgUnit = FG_UNIT_HOURS[state.fgunit] ? state.fgunit : "hr";
+          fgViewEl.value = fgView;
+          fgUnitEl.value = fgUnit;
           openDetail(row, { restoreExclusions: true });
-          if (state.tab === "generations" || state.tab === "regions" || state.tab === "coremark") showTab(state.tab);
+          if (["generations", "regions", "coremark", "fargate"].includes(state.tab)) showTab(state.tab);
         }
       }
       writeURLState();
@@ -2532,6 +2607,368 @@
       (hiddenCount ? ` ${hiddenCount} family(ies) hidden — toggle the chips above.` : "");
   }
 
+  // ---------- Compare Fargate ----------
+  // Fargate prices a task by vCPU-hour + GB-hour (+ a per-vCPU OS fee on
+  // Windows). Only these vCPU/memory pairs are valid task sizes; anything above
+  // 16 vCPU / 120 GB has to be split across several tasks.
+  const FARGATE_SIZES = (() => {
+    const range = (a, b, step) => { const out = []; for (let v = a; v <= b + 1e-9; v += step) out.push(v); return out; };
+    return [
+      [0.25, [0.5, 1, 2]],
+      [0.5, range(1, 4, 1)],
+      [1, range(2, 8, 1)],
+      [2, range(4, 16, 1)],
+      [4, range(8, 30, 1)],
+      [8, range(16, 60, 4)],
+      [16, range(32, 120, 8)],
+    ];
+  })();
+  const FG_UNIT_HOURS = { hr: 1, mo: 730, yr: 8760 };
+  const FG_UNIT_LABEL = { hr: "/hr", mo: "/mo", yr: "/yr" };
+  const FG_OPTIONS = [
+    { key: "od", label: "On-Demand", group: "No commitment" },
+    { key: "spot", label: "Spot", group: "No commitment" },
+    { key: "1y_NU", label: "1 yr · No Upfront", group: "1-year commitment" },
+    { key: "1y_PU", label: "1 yr · Partial Upfront", group: "1-year commitment" },
+    { key: "1y_AU", label: "1 yr · All Upfront", group: "1-year commitment" },
+    { key: "3y_NU", label: "3 yr · No Upfront", group: "3-year commitment" },
+    { key: "3y_PU", label: "3 yr · Partial Upfront", group: "3-year commitment" },
+    { key: "3y_AU", label: "3 yr · All Upfront", group: "3-year commitment" },
+  ];
+  // Families Fargate can't run as-is: GPUs/accelerators, FPGAs, Mac, high-memory.
+  const FG_UNSUPPORTED = /^(p|g|gr|inf|trn|dl|f|vt|mac|u|x)\d/;
+  const fgChartEl = document.getElementById("fgChart");
+  const fgChartWrapEl = document.getElementById("fgChartWrap");
+  const fgTableEl = document.getElementById("fgTable");
+  const fgSummaryEl = document.getElementById("fgSummary");
+  const fgCaptionEl = document.getElementById("fgCaption");
+  const fgCpuEl = document.getElementById("fgCpu");
+  const fgMemEl = document.getElementById("fgMem");
+  const fgTasksEl = document.getElementById("fgTasks");
+  const fgUptimeEl = document.getElementById("fgUptime");
+  const fgViewEl = document.getElementById("fgView");
+  const fgUnitEl = document.getElementById("fgUnit");
+  let fargateData = null;
+  let fgChartInstance = null;
+  // null = auto-matched to the instance; otherwise { cpu, mem, tasks } chosen by hand.
+  let fgOverride = null;
+  let fgUptime = 100;
+  let fgView = "table";
+  let fgUnit = "hr";
+
+  async function loadFargateData() {
+    if (fargateData) return fargateData;
+    const res = await fetch("./data/fargate.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    fargateData = await res.json();
+    return fargateData;
+  }
+
+  function fargatePlatform(row) {
+    if (CURRENT_OS === "windows") return "win";
+    return archInfo(row).arch === "arm64" ? "arm" : "x86";
+  }
+
+  function fgTaskRate(rates, platform, cpu, mem) {
+    if (!rates) return null;
+    const os = platform === "win" ? cpu * (rates[2] || 0) : 0;
+    return cpu * rates[0] + mem * rates[1] + os;
+  }
+
+  // Cheapest valid task size (at On-Demand rates) holding at least the
+  // instance's vCPU and memory; split into N equal tasks when it won't fit one.
+  function matchFargate(vcpu, mem, platform, odRates) {
+    const sizes = FARGATE_SIZES.filter(([c]) => platform !== "win" || c >= 1);
+    for (let tasks = Math.max(1, Math.ceil(vcpu / 16), Math.ceil(mem / 120)); tasks <= 500; tasks++) {
+      const needCpu = vcpu / tasks, needMem = mem / tasks;
+      let best = null;
+      for (const [cpu, mems] of sizes) {
+        if (cpu + 1e-9 < needCpu) continue;
+        const m = mems.find((x) => x + 1e-9 >= needMem);
+        if (m == null) continue;
+        const cost = fgTaskRate(odRates, platform, cpu, m);
+        if (!best || cost < best.cost) best = { cpu, mem: m, cost };
+      }
+      if (best) return { cpu: best.cpu, mem: best.mem, tasks };
+    }
+    return { cpu: 16, mem: 120, tasks: 1 };
+  }
+
+  function fillFgSelects(platform, cpu, mem) {
+    const sizes = FARGATE_SIZES.filter(([c]) => platform !== "win" || c >= 1);
+    fgCpuEl.innerHTML = sizes.map(([c]) => `<option value="${c}"${c === cpu ? " selected" : ""}>${c}</option>`).join("");
+    const mems = (sizes.find(([c]) => c === cpu) || sizes[0])[1];
+    fgMemEl.innerHTML = mems.map((m) => `<option value="${m}"${m === mem ? " selected" : ""}>${m}</option>`).join("");
+  }
+
+  function fmtFg(v) {
+    if (v == null) return "—";
+    const x = v * FG_UNIT_HOURS[fgUnit];
+    const txt = fgUnit === "hr" ? x.toFixed(4) : x < 100 ? x.toFixed(2) : Math.round(x).toLocaleString();
+    return `$${txt}${FG_UNIT_LABEL[fgUnit]}`;
+  }
+
+  function fgDelta(fg, ec2) {
+    if (fg == null || ec2 == null || !ec2) return { html: "—" };
+    const pct = (fg / ec2 - 1) * 100;
+    const txt = pct >= 100 ? `${(fg / ec2).toFixed(1)}× more` : pct >= 0 ? `${pct.toFixed(0)}% more` : `${(-pct).toFixed(0)}% less`;
+    return { html: txt };
+  }
+
+  async function buildFargateCompare(row) {
+    fgCaptionEl.textContent = "Loading Fargate prices…";
+    let data;
+    try { data = await loadFargateData(); }
+    catch (e) {
+      fgSummaryEl.innerHTML = "";
+      fgTableEl.innerHTML = "";
+      fgCaptionEl.textContent = `Couldn't load Fargate prices (${e.message}).`;
+      return;
+    }
+    if (currentModalRow !== row || !modalEl.classList.contains("open")) return;
+    const platform = fargatePlatform(row);
+    const reg = (data.regions || {})[currentRegion];
+    const rates = reg && reg[platform];
+    if (!rates || !rates.od) {
+      fgSummaryEl.innerHTML = "";
+      fgTableEl.innerHTML = "";
+      if (fgChartInstance) { fgChartInstance.destroy(); fgChartInstance = null; }
+      fgCaptionEl.textContent = `Fargate ${platform === "arm" ? "on Graviton (ARM)" : platform === "win" ? "for Windows" : ""} isn't priced in ${currentRegion}.`;
+      return;
+    }
+
+    const auto = matchFargate(row.vcpu || 0, row.memory || 0, platform, rates.od);
+    const size = fgOverride || auto;
+    fillFgSelects(platform, size.cpu, size.mem);
+    fgTasksEl.value = size.tasks;
+    fgUptimeEl.value = fgUptime;
+    const up = fgUptime / 100;
+    const fgCost = (key) => {
+      const r = fgTaskRate(rates[key], platform, size.cpu, size.mem);
+      return r == null ? null : r * size.tasks * up;
+    };
+    const ec2Same = (key) => key === "od" ? row.od ?? null : key === "spot" ? row.spot ?? null : row[`sp_${key}`] ?? null;
+    const ec2Best = (key) => {
+      if (key === "od" || key === "spot") return ec2Same(key);
+      const vals = ["ri", "ric", "sp", "spi"].map((p) => row[`${p}_${key}`]).filter((v) => v != null);
+      return vals.length ? Math.min(...vals) : null;
+    };
+    const rows = FG_OPTIONS.map((o) => ({ ...o, ec2: ec2Same(o.key), best: ec2Best(o.key), fg: fgCost(o.key) }));
+
+    // EC2 side = cheapest EC2 option on the same term + payment (RI or SP).
+    const EC2_SRC = { ri: "Standard RI", ric: "Convertible RI", sp: "Compute SP", spi: "EC2 Instance SP" };
+    for (const r of rows) {
+      r.src = null;
+      if (r.key === "od" || r.key === "spot") continue;
+      for (const p of Object.keys(EC2_SRC)) {
+        if (row[`${p}_${r.key}`] === r.best) { r.src = EC2_SRC[p]; break; }
+      }
+    }
+    const platLabel = platform === "arm" ? "ARM" : platform === "win" ? "Windows" : "x86";
+    const fam = (row.type || "").split(".")[0];
+    const notes = [];
+    if (size.tasks > 1) notes.push(`Split into ${size.tasks} tasks (Fargate max is 16 vCPU / 120 GB per task).`);
+    if (/^t\d/.test(fam)) notes.push("Burstable instance: Fargate gives full vCPUs, so this comparison favours EC2.");
+    if (FG_UNSUPPORTED.test(fam)) notes.push("Fargate has no GPU/accelerator equivalent; CPU and memory only.");
+    if (CURRENT_OS === "rhel" || CURRENT_OS === "ubuntu") notes.push(`The EC2 price includes the ${CURRENT_OS === "rhel" ? "RHEL" : "Ubuntu Pro"} license; Fargate doesn't need it.`);
+    if (platform === "win") notes.push("No Fargate Spot for Windows.");
+
+    // Every candidate price, to find the single cheapest (and cheapest non-Spot).
+    const cands = [];
+    for (const r of rows) {
+      if (r.best != null) cands.push({ r, side: "ec2", v: r.best });
+      if (r.fg != null) cands.push({ r, side: "fg", v: r.fg });
+    }
+    const minOf = (list) => list.reduce((m, c) => (!m || c.v < m.v ? c : m), null);
+    const top = minOf(cands);
+    const topNoSpot = minOf(cands.filter((c) => c.r.key !== "spot"));
+    const name = (c) => `${c.side === "ec2" ? "EC2" : "Fargate"} ${c.r.label}`;
+    const odBreakEven = (() => {
+      const full = fgTaskRate(rates.od, platform, size.cpu, size.mem) * size.tasks;
+      return row.od && full ? (row.od / full) * 100 : null;
+    })();
+
+    let verdict = "";
+    if (top) {
+      if (topNoSpot && topNoSpot !== top) {
+        verdict = `Cheapest without Spot: <strong class="fg-v-main">${name(topNoSpot)} · ${fmtFg(topNoSpot.v)}</strong>` +
+          `<span class="fg-sep">·</span>Cheapest with Spot (can be interrupted): <strong class="fg-v-spot">${name(top)} · ${fmtFg(top.v)}</strong>`;
+      } else {
+        verdict = `Cheapest: <strong class="fg-v-main">${name(top)} · ${fmtFg(top.v)}</strong>`;
+      }
+    }
+    const breakEven = odBreakEven == null ? ""
+      : odBreakEven >= 100 ? "Fargate On-Demand is cheaper than EC2 On-Demand even 24/7."
+      : `Fargate On-Demand only beats EC2 On-Demand if the task runs under <strong>${odBreakEven.toFixed(0)}%</strong> of the time (~${Math.round(odBreakEven / 100 * 730)} h/month).`;
+
+    fgSummaryEl.innerHTML =
+      `<div class="fg-verdict">${verdict}</div>` +
+      `<div class="fg-sub">vs Fargate ${size.tasks > 1 ? size.tasks + " × " : ""}${size.cpu} vCPU · ${size.mem} GB (${platLabel})` +
+      (fgUptime < 100 ? `, running ${fgUptime}% of the time` : "") + `. ${breakEven}` +
+      (notes.length ? ` <span class="fg-warn">${notes.join(" ")}</span>` : "") + "</div>";
+
+    if (fgView === "table") {
+      fgChartWrapEl.style.display = "none";
+      fgTableEl.style.display = "";
+      if (fgChartInstance) { fgChartInstance.destroy(); fgChartInstance = null; }
+      let html = '<table class="cm-table opt-table fg-table"><thead><tr>' +
+        '<th class="opt-name">Purchasing option</th>' +
+        '<th title="Cheapest EC2 option for this term and payment (Reserved Instance or Savings Plan)">EC2</th>' +
+        '<th title="Fargate commitments are Compute Savings Plans">Fargate</th>' +
+        '<th>Fargate vs EC2</th>' +
+        "</tr></thead><tbody>";
+      let lastGroup = null;
+      for (const r of rows) {
+        if (r.group !== lastGroup) {
+          html += `<tr class="fg-group"><th colspan="4">${r.group}</th></tr>`;
+          lastGroup = r.group;
+        }
+        const cell = (side, v, title) => {
+          if (v == null) return `<td class="fg-na">${side === "fg" && r.key === "spot" ? "n/a" : "—"}</td>`;
+          const other = side === "ec2" ? r.fg : r.best;
+          // Two highlights when Spot is cheapest: Spot (amber, can be interrupted)
+          // and the cheapest non-Spot option (green).
+          const isSpotTop = top && top.r.key === "spot" && top.r === r && top.side === side;
+          const isTop = topNoSpot && topNoSpot.r === r && topNoSpot.side === side;
+          const cls = isSpotTop ? "fg-top fg-top-spot" : isTop ? "fg-top" : other != null && v < other ? "fg-win" : "";
+          const badge = isSpotTop ? ' <span class="fg-badge">cheapest · spot</span>'
+            : isTop ? ' <span class="fg-badge">cheapest</span>' : "";
+          return `<td class="${cls}"${title ? ` title="${title}"` : ""}>${fmtFg(v)}${badge}</td>`;
+        };
+        const d = fgDelta(r.fg, r.best);
+        html += `<tr><th class="opt-name">${r.label}</th>` +
+          cell("ec2", r.best, r.src) + cell("fg", r.fg) +
+          `<td class="fg-delta">${d.html}</td></tr>`;
+      }
+      html += "</tbody></table>";
+      fgTableEl.innerHTML = html;
+    } else {
+      fgTableEl.style.display = "none";
+      fgChartWrapEl.style.display = "";
+      const k = FG_UNIT_HOURS[fgUnit];
+      const scale = (v) => (v == null ? null : v * k);
+      // Same two highlights as the table: cheapest non-Spot (green) and, when
+      // Spot is cheaper still, the Spot bar (dark amber) — each with a label.
+      const HL = { main: { fill: "#117a3d", text: "CHEAPEST" }, spot: { fill: "#b35c00", text: "CHEAPEST · SPOT" } };
+      const hlOf = (side, r) => {
+        if (top && top.r.key === "spot" && top.r === r && top.side === side) return "spot";
+        if (topNoSpot && topNoSpot.r === r && topNoSpot.side === side) return "main";
+        return null;
+      };
+      const barStyle = (side, base) => ({
+        backgroundColor: rows.map((r) => (hlOf(side, r) ? HL[hlOf(side, r)].fill : base)),
+        hl: rows.map((r) => hlOf(side, r)),
+      });
+      const ec2Style = barStyle("ec2", "#7eb6e8"), fgStyle = barStyle("fg", "#ffc266");
+      const hlLabelPlugin = {
+        id: "fgHighlightLabels",
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          chart.data.datasets.forEach((ds, di) => {
+            chart.getDatasetMeta(di).data.forEach((bar, i) => {
+              const kind = ds.hl && ds.hl[i];
+              if (!kind || ds.data[i] == null) return;
+              ctx.save();
+              ctx.font = "700 10px system-ui, sans-serif";
+              ctx.fillStyle = HL[kind].fill;
+              ctx.textAlign = "center";
+              ctx.fillText(HL[kind].text, bar.x, bar.y - 6);
+              ctx.restore();
+            });
+          });
+        },
+      };
+      if (fgChartInstance) fgChartInstance.destroy();
+      fgChartInstance = new Chart(fgChartEl, {
+        type: "bar",
+        plugins: [hlLabelPlugin],
+        data: {
+          labels: rows.map((r) => r.label),
+          datasets: [
+            { label: "EC2", data: rows.map((r) => scale(r.best)), ...ec2Style },
+            { label: "Fargate", data: rows.map((r) => scale(r.fg)), ...fgStyle },
+          ],
+        },
+        options: {
+          layout: { padding: { top: 18 } },
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: {
+              position: "top",
+              labels: {
+                // Per-bar colours would otherwise leak the first bar's colour into the legend.
+                generateLabels: (c) => Chart.defaults.plugins.legend.labels.generateLabels(c)
+                  .map((l, i) => ({ ...l, fillStyle: i === 0 ? "#7eb6e8" : "#ffc266", strokeStyle: "transparent" })),
+              },
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const v = ctx.parsed.y;
+                  return v == null ? `${ctx.dataset.label}: —` : `${ctx.dataset.label}: ${fmtFg(v / k)}`;
+                },
+                afterBody: (items) => {
+                  const r = rows[items[0].dataIndex];
+                  const d = fgDelta(r.fg, r.best);
+                  return d.html === "—" ? "" : `Fargate vs EC2: ${d.html}`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: { ticks: { maxRotation: 40, minRotation: 0 } },
+            y: {
+              title: { display: true, text: `$ ${FG_UNIT_LABEL[fgUnit]}` },
+              ticks: { callback: (v) => `$${v}` },
+              grid: { color: "#eee" },
+            },
+          },
+        },
+      });
+    }
+    fgCaptionEl.textContent =
+      `EC2 = cheapest RI or Savings Plan for each term (hover a price for which one). Fargate commitments are Compute Savings Plans. ` +
+      `Fargate ${currentRegion}: $${rates.od[0]}/vCPU-hr + $${rates.od[1]}/GB-hr` +
+      (platform === "win" ? ` + $${rates.od[2]}/vCPU-hr OS fee` : "") + ` On-Demand. Data ${data.generated || ""}.`;
+  }
+
+  function onFgSizeChange() {
+    if (!currentModalRow) return;
+    const cpu = parseFloat(fgCpuEl.value);
+    let mem = parseFloat(fgMemEl.value);
+    const mems = (FARGATE_SIZES.find(([c]) => c === cpu) || [0, []])[1];
+    if (!mems.includes(mem)) mem = mems.find((m) => m >= mem) ?? mems[mems.length - 1];
+    const tasks = Math.max(1, Math.min(500, parseInt(fgTasksEl.value, 10) || 1));
+    fgOverride = { cpu, mem, tasks };
+    buildFargateCompare(currentModalRow);
+    writeURLState();
+  }
+  fgCpuEl.addEventListener("change", onFgSizeChange);
+  fgMemEl.addEventListener("change", onFgSizeChange);
+  fgTasksEl.addEventListener("change", onFgSizeChange);
+  document.getElementById("fgAuto").addEventListener("click", () => {
+    fgOverride = null;
+    if (currentModalRow) buildFargateCompare(currentModalRow);
+    writeURLState();
+  });
+  fgUptimeEl.addEventListener("change", () => {
+    fgUptime = Math.max(1, Math.min(100, parseInt(fgUptimeEl.value, 10) || 100));
+    if (currentModalRow) buildFargateCompare(currentModalRow);
+    writeURLState();
+  });
+  fgViewEl.addEventListener("change", () => {
+    fgView = fgViewEl.value === "chart" ? "chart" : "table";
+    if (currentModalRow) buildFargateCompare(currentModalRow);
+    writeURLState();
+  });
+  fgUnitEl.addEventListener("change", () => {
+    fgUnit = FG_UNIT_HOURS[fgUnitEl.value] ? fgUnitEl.value : "hr";
+    if (currentModalRow) buildFargateCompare(currentModalRow);
+    writeURLState();
+  });
+
   function showTab(tabName) {
     tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
     tabPanes.forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== tabName));
@@ -2543,6 +2980,9 @@
     }
     if (tabName === "coremark" && currentModalRow) {
       buildCoremarkChart(currentModalRow);
+    }
+    if (tabName === "fargate" && currentModalRow) {
+      buildFargateCompare(currentModalRow);
     }
     writeURLState();
   }
@@ -2859,6 +3299,7 @@
       optionsViewEl.value = "chart";
       optionsSelected = new Set();
       optionsFiltered = false;
+      fgOverride = null;
     }
     showTab("options");
     const od = row.od;
@@ -2888,6 +3329,7 @@
     if (genChartInstance) { genChartInstance.destroy(); genChartInstance = null; }
     if (regionChartInstance) { regionChartInstance.destroy(); regionChartInstance = null; }
     if (coremarkChartInstance) { coremarkChartInstance.destroy(); coremarkChartInstance = null; }
+    if (fgChartInstance) { fgChartInstance.destroy(); fgChartInstance = null; }
     currentModalRow = null;
     writeURLState();
   }

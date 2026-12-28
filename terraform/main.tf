@@ -212,7 +212,8 @@ resource "aws_iam_role_policy" "deploy" {
         "ec2:DescribeSpotPriceHistory",
         "pricing:GetProducts",
         "pricing:ListPriceLists",
-        "pricing:GetPriceListFileUrl"
+        "pricing:GetPriceListFileUrl",
+        "savingsplans:DescribeSavingsPlansOfferingRates"
       ], Resource = "*" }
     ]
   })
