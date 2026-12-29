@@ -560,6 +560,37 @@ def process_savings_plans(raw, sku_index, rows, service="AmazonRDS"):
     return present
 
 
+def process_serverless_sp(raw):
+    """Database Savings Plan rates for Aurora Serverless v2 ACU-hours.
+
+    Since Dec 2025 a Database Savings Plan also discounts Serverless v2, so a
+    committed Serverless cluster is cheaper than the On-Demand ACU rate. The
+    plan quotes the discounted ACU-hour directly; key it like the On-Demand
+    rate plus the plan suffix (acu_std_sp1N, acu_io_sp1N). Aurora MySQL and
+    PostgreSQL publish identical rates, so first-wins.
+    """
+    plans = {}
+    for p in raw.get("products", []) or []:
+        a = p.get("attributes") or {}
+        tkey = TERM_KEY.get(a.get("purchaseTerm"))
+        pk = PURCHASE_KEY.get(a.get("purchaseOption"))
+        if tkey and pk:
+            plans[p.get("sku")] = f"sp{tkey}{pk}"
+    out = {}
+    for term in (raw.get("terms") or {}).get("savingsPlan", []) or []:
+        suffix = plans.get(term.get("sku"))
+        if not suffix:
+            continue
+        for rate in term.get("rates", []) or []:
+            usage = strip_usagetype_prefix(rate.get("discountedUsageType") or "")
+            base = {"Aurora:ServerlessV2Usage": "acu_std",
+                    "Aurora:ServerlessV2IOOptimizedUsage": "acu_io"}.get(usage)
+            price = parse_float((rate.get("discountedRate") or {}).get("price"))
+            if base and price is not None:
+                out.setdefault(f"{base}_{suffix}", round(price, 6))
+    return out
+
+
 # Only us-east-1 publishes bare usagetypes. Every other region prefixes them
 # with a location code — "EU-Aurora:StorageUsage", "APN1-Aurora:StorageUsage",
 # "CAN2-InstanceUsage:db.r6id.large". Matching the bare form alone silently
@@ -896,7 +927,10 @@ def process_region(region, tmp_dir, out_dir):
     if os.path.exists(sp_file):
         print(f"  {region}: parsing Database SP ({os.path.getsize(sp_file) / 1024 / 1024:.1f} MB)…")
         with open(sp_file) as f:
-            sp_present = process_savings_plans(json.load(f), sku_index, rows)
+            sp_raw = json.load(f)
+        sp_present = process_savings_plans(sp_raw, sku_index, rows)
+        aurora.update(process_serverless_sp(sp_raw))
+        del sp_raw
     else:
         print(f"  {region}: no Database Savings Plan data")
 

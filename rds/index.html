@@ -528,7 +528,7 @@
       <button type="button" class="modal-tab active" data-tab="options">Purchase options</button>
       <button type="button" class="modal-tab" data-tab="engines">Compare engines</button>
       <button type="button" class="modal-tab" data-tab="aurora">Aurora Std vs I/O-Optimized</button>
-      <button type="button" class="modal-tab" data-tab="serverless">Serverless v2 break-even</button>
+      <button type="button" class="modal-tab" data-tab="serverless">Compare Serverless v2</button>
       <button type="button" class="modal-tab" data-tab="deploy">Deployments</button>
       <button type="button" class="modal-tab" data-tab="generations">Generations &amp; performance</button>
       <button type="button" class="modal-tab" data-tab="regions">Regions</button>
@@ -581,7 +581,9 @@
     </div>
 
     <div class="modal-pane hidden" data-pane="serverless">
-      <div class="chart-wrap short" style="margin-top:4px"><canvas id="svlessChart"></canvas></div>
+      <div class="verdict" id="svlessSummary"></div>
+      <div id="svlessTable"></div>
+      <div class="chart-wrap short" style="margin-top:14px"><canvas id="svlessChart"></canvas></div>
       <div class="gen-caption" id="svlessCaption"></div>
     </div>
 
@@ -1866,9 +1868,9 @@
       sv2 = ` <b>Aurora Serverless v2</b> bills the same cluster at ` +
         `$${a.acu_std}/ACU-hour (Standard)` +
         (a.acu_io != null ? ` or $${a.acu_io}/ACU-hour (I/O-Optimized)` : "") +
+        (a.acu_std_sp1N != null ? `, less with a 1-yr Database Savings Plan` : "") +
         (equiv ? `; this instance's On-Demand rate equals <b>${equiv.toFixed(1)} ACUs</b> ` +
-                 `of steady load, so a workload averaging below that is cheaper serverless ` +
-                 `(and one that never scales down is cheaper provisioned — Serverless v2 has no commitment discount).` : ".");
+                 `of steady load. See the Compare Serverless v2 tab.` : ".");
     }
     $("auroraCaption").innerHTML =
       `Instance rates use <b>${basis === "od" ? "On-Demand" : basis === "best1" ? "the best 1-year commitment" : "the best 3-year commitment"}</b>. ` +
@@ -1879,55 +1881,89 @@
     $(id).addEventListener("input", renderAurora));
   $("calcTerm").addEventListener("change", renderAurora);
 
-  // ---------- tab: Serverless v2 break-even ----------
-  // Provisioned Aurora bills 24/7 (a flat $/month, lowered by a commitment
-  // discount). Serverless v2 bills only the ACU-hours actually used — a line
-  // that slopes up with average load, and has no commitment discount. Where the
-  // slope crosses each flat line is the average utilisation below which
-  // serverless is the cheaper shape. Compared per single instance; break-even
-  // in ACUs is independent of cluster size, so it holds for the whole cluster.
+  // ---------- tab: Compare Serverless v2 ----------
+  // Provisioned Aurora bills 24/7 (flat $/month, lowered by RIs or a Database
+  // Savings Plan). Serverless v2 bills only the ACU-hours used — a line that
+  // slopes up with average load — and since Dec 2025 a 1-yr Database Savings
+  // Plan discounts it too. The crossover of each slope with each flat line is
+  // the average load below which serverless is cheaper. Per instance; the
+  // break-even in ACUs is the same for the whole cluster.
+  // AWS defines 1 ACU as ~2 GiB of memory with proportional CPU and network.
+  const ACU_GIB = 2;
+  const ACU_MAX = 256;   // per Serverless v2 instance (writer or reader)
   function renderServerless() {
     const row = currentRow;
     if (!row || !isAurora(row.e)) return;
     const a = regionData.aurora || {};
-    const acuRate = row.s === "io" ? (a.acu_io ?? a.acu_std) : a.acu_std;
+    const io = row.s === "io";
+    const acuOD = io ? (a.acu_io ?? a.acu_std) : a.acu_std;
+    const acuSP = io ? (a.acu_io_sp1N ?? null) : (a.acu_std_sp1N ?? null);
     // Price the provisioned instance in the same storage mode as the grid row.
-    const prov = lookup(row.t, row.e, row.d, row.s === "io" ? "io" : "std") || row;
-    if (acuRate == null || !prov || prov.od == null) {
+    const prov = lookup(row.t, row.e, row.d, io ? "io" : "std") || row;
+    if (acuOD == null || !prov || prov.od == null) {
       destroyChart("svlessChart");
+      $("svlessSummary").innerHTML = "";
+      $("svlessTable").innerHTML = "";
       $("svlessCaption").textContent =
         "This region doesn't publish Aurora Serverless v2 rates for this instance.";
       return;
     }
 
-    // Provisioned: flat monthly cost (per instance), per commitment model.
-    const b1 = best1(prov), b3 = best3(prov);
-    const flat = { od: prov.od * HOURS_MONTH };
-    if (b1 != null) flat.c1 = b1 * HOURS_MONTH;
-    if (b3 != null) flat.c3 = b3 * HOURS_MONTH;
-    // Serverless: monthly cost at an average load of `acu` ACUs.
-    const sv = (acu) => acuRate * acu * HOURS_MONTH;
-    const beACU = (monthly) => monthly / (acuRate * HOURS_MONTH); // = hourlyRate / acuRate
-
-    // 1 ACU ≈ 2 GiB RAM, so this instance's capacity ≈ memory / 2 ACUs.
     const mem = hw(row.t).m;
-    const capACU = mem ? mem / 2 : beACU(flat.od);
-    const beOD = beACU(flat.od), be1 = flat.c1 != null ? beACU(flat.c1) : null,
-          be3 = flat.c3 != null ? beACU(flat.c3) : null;
+    const capACU = mem ? mem / ACU_GIB : null;
+    const b1 = best1(prov), b3 = best3(prov);
+    // Each provisioned option is compared with the serverless price on the
+    // same footing: On-Demand vs On-Demand, commitments vs the 1-yr Database
+    // Savings Plan (the only Serverless v2 commitment AWS offers).
+    const cmp = [
+      { label: "On-Demand", prov: prov.od, rate: acuOD, vs: "Serverless On-Demand" },
+      b1 != null && { label: "Best 1-yr commitment", prov: b1, rate: acuSP ?? acuOD,
+        vs: acuSP != null ? "Serverless + 1-yr Database SP" : "Serverless On-Demand" },
+      b3 != null && { label: "Best 3-yr commitment", prov: b3, rate: acuSP ?? acuOD,
+        vs: acuSP != null ? "Serverless + 1-yr Database SP" : "Serverless On-Demand" },
+    ].filter(Boolean).map((c) => ({ ...c, be: c.prov / c.rate }));
 
-    const xmax = Math.max(capACU, beOD, be1 || 0, be3 || 0) * 1.1 || 1;
+    const fmtACU = (v) => fmtNum(v, v < 10 ? 1 : 0);
+    const notes = [];
+    if (capACU != null && capACU > ACU_MAX)
+      notes.push(`Serverless v2 tops out at ${ACU_MAX} ACU per instance, so this ${fmtACU(capACU)} ACU instance can't be matched by one serverless instance.`);
+    notes.push("Serverless v2 can scale down to 0.5 ACU, or pause at 0 ACU on supported engine versions.");
+    $("svlessSummary").innerHTML =
+      (capACU != null
+        ? `<b>${row.t}</b> ≈ <b>${fmtACU(capACU)} ACU</b> (${fmtNum(mem, 0)} GiB ÷ ${ACU_GIB} GiB per ACU). ` +
+          `Running serverless at that size 24/7 costs <b>${fmtMonthly(capACU * acuOD * HOURS_MONTH)}/mo</b>` +
+          (acuSP != null ? ` On-Demand or <b>${fmtMonthly(capACU * acuSP * HOURS_MONTH)}/mo</b> with a 1-yr Database Savings Plan` : "") +
+          `, vs <b>${fmtMonthly(prov.od * HOURS_MONTH)}/mo</b> provisioned On-Demand.`
+        : "") +
+      `<div style="margin-top:6px;color:var(--muted);font-size:12px">${notes.join(" ")}</div>`;
+
+    const pct = (be) => capACU ? ` <span style="color:var(--muted)">(${Math.min(100, (be / capACU) * 100).toFixed(0)}% of capacity)</span>` : "";
+    $("svlessTable").innerHTML =
+      '<table class="mini"><thead><tr><th style="text-align:left">Provisioned</th><th>$/month</th>' +
+      '<th style="text-align:left">Compared with</th><th>$/ACU-hour</th><th>Serverless is cheaper below</th></tr></thead><tbody>' +
+      cmp.map((c) => `<tr><td style="text-align:left">${c.label}</td><td>${fmtMonthly(c.prov * HOURS_MONTH)}</td>` +
+        `<td style="text-align:left">${c.vs}</td><td>$${c.rate}</td>` +
+        `<td><b>${fmtACU(c.be)} ACU</b> average${pct(c.be)}</td></tr>`).join("") +
+      "</tbody></table>";
+
+    // Chart: serverless slopes vs provisioned flat lines, $ per month.
+    const maxBe = Math.max(...cmp.map((c) => c.be));
+    const xmax = Math.max(capACU || 0, maxBe) * 1.1 || 1;
     const steps = 48;
     const xs = Array.from({ length: steps + 1 }, (_, i) => (xmax * i) / steps);
-    const flatLine = (v) => xs.map(() => v);
+    const flatLine = (v) => xs.map(() => v * HOURS_MONTH);
     const datasets = [
-      { label: `Serverless v2 ($${acuRate}/ACU-hr)`, data: xs.map(sv),
+      { label: `Serverless v2 On-Demand ($${acuOD}/ACU-hr)`, data: xs.map((x) => x * acuOD * HOURS_MONTH),
         borderColor: "#2d9c5a", backgroundColor: "#2d9c5a", pointRadius: 0, borderWidth: 2.5 },
-      { label: "Provisioned · On-Demand", data: flatLine(flat.od),
-        borderColor: "#bcbcbc", backgroundColor: "#bcbcbc", pointRadius: 0, borderWidth: 2, borderDash: [6, 4] },
     ];
-    if (flat.c1 != null) datasets.push({ label: "Provisioned · best 1-yr commit", data: flatLine(flat.c1),
+    if (acuSP != null) datasets.push({ label: `Serverless v2 + 1-yr Database SP ($${acuSP}/ACU-hr)`,
+      data: xs.map((x) => x * acuSP * HOURS_MONTH),
+      borderColor: "#7ac79a", backgroundColor: "#7ac79a", pointRadius: 0, borderWidth: 2.5 });
+    datasets.push({ label: "Provisioned · On-Demand", data: flatLine(prov.od),
+      borderColor: "#bcbcbc", backgroundColor: "#bcbcbc", pointRadius: 0, borderWidth: 2, borderDash: [6, 4] });
+    if (b1 != null) datasets.push({ label: "Provisioned · best 1-yr commit", data: flatLine(b1),
       borderColor: "#5b9bd5", backgroundColor: "#5b9bd5", pointRadius: 0, borderWidth: 2, borderDash: [6, 4] });
-    if (flat.c3 != null) datasets.push({ label: "Provisioned · best 3-yr commit", data: flatLine(flat.c3),
+    if (b3 != null) datasets.push({ label: "Provisioned · best 3-yr commit", data: flatLine(b3),
       borderColor: "#2d5e94", backgroundColor: "#2d5e94", pointRadius: 0, borderWidth: 2, borderDash: [6, 4] });
 
     makeChart("svlessChart", {
@@ -1939,29 +1975,21 @@
         plugins: {
           legend: { position: "top" },
           tooltip: { callbacks: {
-            title: (items) => `Average load: ${items[0].label} ACUs`,
+            title: (items) => `Average load: ${items[0].label} ACU`,
             label: (c) => `${c.dataset.label}: ${fmtMonthly(c.parsed.y)}/mo`,
           } },
         },
         scales: {
-          x: { title: { display: true, text: "Average load (ACUs) — 1 ACU ≈ 2 GiB" } },
+          x: { title: { display: true, text: "Average load (ACU) — 1 ACU ≈ 2 GiB" } },
           y: { title: { display: true, text: "$ per instance per month" }, beginAtZero: true },
         },
       },
     });
 
-    const pctOf = (be) => capACU > 0 ? Math.min(100, (be / capACU) * 100) : 0;
-    const beBit = (label, be) => be == null ? "" :
-      ` Below <b>${fmtNum(be, 1)} ACUs</b> average (${pctOf(be).toFixed(0)}% of capacity) serverless beats the ${label}.`;
-    $("svlessCaption").innerHTML =
-      `Aurora Serverless v2 bills <b>$${acuRate}/ACU-hour</b> (${row.s === "io" ? "I/O-Optimized" : "Standard"}) ` +
-      `and only for capacity actually used, while a provisioned <b>${row.t}</b> bills 24/7 ` +
-      `(≈ <b>${fmtNum(capACU, 1)} ACUs</b> of capacity, from ${mem ? fmtNum(mem, 0) + " GiB RAM" : "its On-Demand rate"}).` +
-      beBit("On-Demand price", beOD) + beBit("best 1-yr commitment", be1) + beBit("best 3-yr commitment", be3) +
-      ` Above those points the provisioned option is cheaper. A commitment discount lowers the flat line, ` +
-      `so it pushes the crossover to <i>lower</i> utilisation — serverless has to be even more idle to win, ` +
-      `because Serverless v2 itself has no commitment discount. Storage and I/O cost the same either way. ` +
-      `(ACU↔memory is an approximation.)`;
+    $("svlessCaption").textContent =
+      `${io ? "I/O-Optimized" : "Standard"} rates. 1 ACU ≈ 2 GiB of memory with matching CPU and network (AWS definition), ` +
+      `so ACU capacity is an approximation. Per instance; the break-even holds for the whole cluster. ` +
+      `Storage and I/O cost the same either way.`;
   }
 
   // ---------- tab: deployments ----------
