@@ -318,7 +318,7 @@
   .modal.open { display: block; }
   .modal-backdrop { position: absolute; inset: 0; background: rgba(15, 15, 25, 0.55); }
   .modal-card {
-    position: relative; background: var(--card); max-width: 1040px;
+    position: relative; background: var(--card); max-width: min(1280px, 96vw);
     margin: 3vh auto; padding: 22px 26px 26px; border-radius: 12px;
     max-height: 94vh; overflow: auto; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
   }
@@ -333,9 +333,10 @@
   .modal-header .meta2 { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
   .chart-wrap { position: relative; height: 500px; margin-bottom: 14px; }
   .chart-wrap.short { height: 380px; }
-  .modal-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+  /* One row of tabs; on narrow screens it scrolls sideways instead of wrapping. */
+  .modal-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   .modal-tab {
-    background: none; border: none; padding: 9px 13px; cursor: pointer;
+    background: none; border: none; padding: 9px 13px; cursor: pointer; white-space: nowrap; flex: 0 0 auto;
     font-size: 13px; font-weight: 600; color: var(--muted);
     border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: inherit;
   }
@@ -527,10 +528,10 @@
     <div class="modal-tabs">
       <button type="button" class="modal-tab active" data-tab="options">Purchase options</button>
       <button type="button" class="modal-tab" data-tab="engines">Compare engines</button>
-      <button type="button" class="modal-tab" data-tab="aurora">Aurora Std vs I/O-Optimized</button>
+      <button type="button" class="modal-tab" data-tab="aurora" title="Aurora Standard vs I/O-Optimized storage">Std vs I/O-Optimized</button>
       <button type="button" class="modal-tab" data-tab="serverless">Compare Serverless v2</button>
       <button type="button" class="modal-tab" data-tab="deploy">Deployments</button>
-      <button type="button" class="modal-tab" data-tab="generations">Generations &amp; performance</button>
+      <button type="button" class="modal-tab" data-tab="generations" title="Generations &amp; performance">Generations</button>
       <button type="button" class="modal-tab" data-tab="regions">Regions</button>
     </div>
 
